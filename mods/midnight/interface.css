@@ -1,0 +1,16 @@
+/* Drift takes all its colors from these. Change one and see it everywhere. */
+:root {
+  color-scheme: dark;
+  --accent: #8b9dff !important; /* buttons, highlights */
+  --bg: #0d1022;                /* the window */
+  --stage: #141831;             /* pages like Settings, and menus */
+  --bar: #181d3a;               /* the toolbar, with tabs on top */
+  --ink: #e6e9ff;               /* text */
+  --soft: #e6e9ffb3;
+  --faint: #e6e9ff70;
+  --hover: #8b9dff1a;
+  --raised: #8b9dff30;          /* the open tab */
+  --line: #8b9dff26;
+  --lift: 0 2px 10px #0006;
+}
+.btn.main, #save, #claude { color: #0d1022; }

@@ -1,0 +1,1228 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Drift</title>
+<style>
+:root {
+  --accent: #c96f4a; --side: 248px;
+  --bg: color-mix(in oklab, var(--accent) 13%, #f1efec);
+  --stage: #fbfaf8; --ink: #2a2725; --soft: #2a2725a8; --faint: #2a272566;
+  --bar: color-mix(in oklab, var(--accent) 3%, #fdfcfa);
+  --hover: #2a27250d; --raised: #ffffffd9; --line: #2a27251a; --lift: 0 1px 3px #0000001f;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: color-mix(in oklab, var(--accent) 12%, #1a1918);
+    --stage: #201f1e; --ink: #edeae6; --soft: #edeae6b3; --faint: #edeae673;
+    --bar: color-mix(in oklab, var(--accent) 9%, #2e2c2a);
+    --hover: #ffffff0f; --raised: #ffffff1f; --line: #ffffff1a; --lift: 0 1px 3px #0006;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; }
+body { font: 13px/1.4 system-ui, "Segoe UI Variable", sans-serif; color: var(--ink); background: var(--bg);
+  user-select: none; -webkit-user-select: none; cursor: default; transition: background .25s; }
+button, input, select { font: inherit; color: inherit; background: none; border: 0; }
+button { border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+#side { position: fixed; inset: 0 auto 0 0; width: var(--side); padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.hidden-side #side { visibility: hidden; }
+#edge { position: fixed; inset: 0 auto 0 0; width: 8px; display: none; }
+.compact #edge { display: block; z-index: 2; }
+.compact:not(.view) #side { background: var(--bg); }
+.compact:not(.view) #grip { inset: 0 0 0 auto; }
+.macos.compact:not(.view) #side { border-radius: 0 12px 12px 0; }
+/* The window paints the background here, so the sidebar can float. */
+body.macos { background: none; }
+#grip { position: absolute; inset: 0 -3px 0 auto; width: 7px; cursor: col-resize; }
+#top { display: flex; align-items: center; height: 30px; gap: 2px; }
+.macos #top { padding-left: 68px; }
+#top .space { flex: 1; align-self: stretch; }
+.icon { width: 28px; height: 28px; display: grid; place-items: center; color: var(--soft); flex: none; }
+.icon:hover { background: var(--hover); color: var(--ink); }
+.icon.on { color: var(--accent); }
+
+#url { display: flex; align-items: center; height: 36px; border-radius: 10px; background: var(--hover); padding: 0 4px 0 12px; }
+#url:hover { background: var(--raised); }
+#host { flex: 1; text-align: left; height: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 0; }
+#find { display: flex; gap: 2px; align-items: center; border-radius: 10px; background: var(--raised); padding: 2px 4px 2px 10px; }
+#find input { flex: 1; min-width: 0; outline: 0; height: 28px; }
+[hidden] { display: none !important; }
+
+#save { position: relative; display: flex; height: 36px; flex: none; border-radius: 10px; background: var(--accent); color: #fff; overflow: hidden; animation: drop .18s cubic-bezier(.2, .8, .3, 1); }
+#save button { position: relative; border-radius: 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 550; }
+#save button:hover { background: #ffffff24; }
+#save button:active { background: #0000001f; }
+#save :focus-visible { outline-color: #fff; outline-offset: -3px; }
+#saveBest { flex: 1; min-width: 0; padding: 0 0 0 12px; }
+#saveBest span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#saveAs { width: 34px; box-shadow: inset 1px 0 #ffffff3d; }
+#saveAs svg { width: 12px; height: 12px; transform: rotate(90deg); }
+#save::before { content: ""; position: absolute; inset: 0; background: #00000026; transform-origin: 0 0; transform: scaleX(var(--done, 0)); transition: transform .3s; }
+@keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
+#pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
+#pins:empty { display: none; }
+.menu, #palette, #stage > .page { animation: rise .14s cubic-bezier(.2, .8, .3, 1); }
+@keyframes rise { from { opacity: 0; transform: translateY(-4px); } }
+#pins .tab { height: 42px; padding: 0; justify-content: center; background: var(--hover); }
+#pins .tab .name, #pins .tab .x { display: none; }
+#tabs { flex: 1; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 2px; }
+#tabs::-webkit-scrollbar { display: none; }
+.tab { position: relative; content-visibility: auto; contain-intrinsic-height: 36px; display: flex; align-items: center; gap: 10px; height: 36px; flex: none; padding: 0 5px 0 10px; border-radius: 10px; width: 100%; text-align: left; }
+.tab:hover { background: var(--hover); }
+.tab.active, #pins .tab.active { background: var(--raised); box-shadow: var(--lift); }
+.tab.split { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.tab .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tab .x { width: 24px; height: 24px; display: none; place-items: center; border-radius: 6px; color: var(--soft); }
+.tab:hover .x, .tab:focus-within .x { display: grid; }
+.tab .x:hover { background: var(--hover); }
+.tab .x svg { width: 12px; height: 12px; }
+.tab.drop::before { content: ""; position: absolute; inset: -2px 8px auto; height: 2px; border-radius: 2px; background: var(--accent); }
+.fav { width: 16px; height: 16px; border-radius: 4px; flex: none; display: grid; place-items: center; font-size: 10px; font-weight: 600; background: var(--line); overflow: hidden; }
+.folder { font-weight: 550; }
+.folder.tint { background: color-mix(in oklab, var(--group) 22%, transparent); }
+.folder.tint svg { color: var(--group); }
+.folder.tint:hover { background: color-mix(in oklab, var(--group) 32%, transparent); }
+.tab.in.tint::after { content: ""; position: absolute; inset: 0 auto -2px 15px; width: 2px; border-radius: 2px; background: var(--group); }
+.swatches { display: grid; grid-template-columns: repeat(5, 28px); gap: 4px; padding: 3px; }
+.swatches button { width: 28px !important; height: 28px; padding: 0 !important; display: grid !important; place-items: center; }
+.swatches i { width: 18px; height: 18px; border-radius: 50%; background: var(--group); }
+.swatches .none { background: none; box-shadow: inset 0 0 0 1.5px var(--faint); }
+.swatches .on i { outline: 2px solid var(--ink); outline-offset: 2px; }
+.folder svg { transition: transform .15s; width: 12px; height: 12px; margin: 0 2px; }
+.folder.open svg { transform: rotate(90deg); }
+.folder.over { background: var(--raised); }
+.tab.in { padding-left: 26px; }
+.tab .count { color: var(--faint); padding-right: 6px; }
+.card { border-radius: 10px; background: var(--raised); box-shadow: var(--lift); padding: 8px 10px; display: flex; align-items: center; gap: 4px; }
+.card { flex-wrap: wrap; }
+.card span { flex: 1 0 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card button { flex: 1; padding: 4px 8px; color: var(--soft); }
+.card button:hover { background: var(--hover); color: var(--ink); }
+.menu input { width: 100%; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 0; }
+.seg { display: flex; gap: 4px; margin-bottom: 18px; }
+.seg button { padding: 6px 12px; color: var(--soft); }
+.seg button.on { background: var(--hover); color: var(--ink); }
+textarea.field { width: 100%; height: 110px; padding: 9px 11px; font: 12px/1.5 ui-monospace, Consolas, monospace; resize: vertical; border: 0; color: inherit; }
+#chip { background: var(--accent); color: #fff; border-radius: 8px; padding: 3px 9px; margin-left: 10px; }
+#line { display: flex; align-items: center; }
+.fav { position: relative; }
+.fav img { width: 100%; height: 100%; }
+.fav img:not(:only-child), .fav:not([style]) img { position: absolute; inset: 0; }
+.loading .fav { animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { to { opacity: .3; } }
+#new { color: var(--soft); }
+
+#jobs { display: grid; gap: 6px; }
+#modbar { display: flex; flex-wrap: wrap; gap: 2px; }
+#modbar:empty { display: none; }
+#bar #modbar { flex-wrap: nowrap; }
+.icon.mod { width: auto; min-width: 28px; padding: 0 7px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#modsay { border-radius: 10px; padding: 8px 11px; background: var(--ink); color: var(--stage); overflow-wrap: anywhere; animation: rise .14s cubic-bezier(.2, .8, .3, 1); }
+#bar #modsay { padding: 6px 11px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page p.bad { color: #c0392b; }
+@media (prefers-color-scheme: dark) { .page p.bad { color: #ff8a7a; } }
+textarea.code { height: 340px; margin-top: 6px; tab-size: 2; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+.guide { margin-bottom: 20px; user-select: text; -webkit-user-select: text; }
+.guide ul { padding-left: 18px; margin-bottom: 10px; color: var(--soft); }
+.guide li { margin-bottom: 4px; max-width: 62ch; }
+.guide code { margin-bottom: 12px; user-select: text; -webkit-user-select: text; }
+.guide pre { font: inherit; white-space: pre-wrap; }
+kbd { font: 12px ui-monospace, Consolas, monospace; color: var(--ink); background: var(--hover); border-radius: 4px; padding: 1px 4px; }
+.job { border-radius: 10px; background: var(--hover); padding: 8px 10px; width: 100%; text-align: left; }
+.job b { display: block; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bar { height: 3px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+#claude { border-radius: 10px; padding: 7px 10px; background: var(--accent); color: #fff; }
+#foot { display: flex; align-items: center; gap: 2px; }
+#profiles { flex: 1; display: flex; justify-content: center; gap: 2px; flex-wrap: wrap; }
+.dot { width: 26px; height: 26px; display: grid; place-items: center; }
+.dot:hover { background: var(--hover); }
+.dot i { width: 9px; height: 9px; border-radius: 50%; opacity: .5; transition: .2s; }
+.dot.on i { width: 13px; height: 13px; opacity: 1; }
+
+/* Tabs on top. The heights add up to TOP in main.rs. */
+.top #side { inset: 0 0 auto; width: auto; height: 84px; padding: 0; gap: 0; }
+.top :is(#jobs, #profiles, #grip), body:not(.top) #me { display: none; }
+#strip { display: flex; align-items: flex-end; height: 40px; padding: 0 6px; }
+.macos #strip { padding-left: 80px; }
+#strip .space { flex: 1; align-self: stretch; min-width: 40px; }
+#strip .icon { align-self: center; }
+#strip #tabs { flex: 0 1 auto; min-width: 0; flex-direction: row; align-items: flex-end; gap: 0; height: 34px; padding: 0 9px; overflow: auto hidden; }
+#strip .tab { flex: 0 1 220px; width: auto; min-width: 44px; height: 34px; gap: 8px; padding: 0 5px 0 10px; border-radius: 10px 10px 0 0; contain-intrinsic-height: 34px;
+  background: linear-gradient(var(--line), var(--line)) 0 50% / 1px 16px no-repeat; }
+#strip .tab:hover { background: var(--hover); }
+#strip .tab:first-child, #strip .tab.active + .tab:not(:hover), #strip .folder + .tab:not(:hover) { background: none; }
+#strip .tab.active { background: var(--bar); box-shadow: none; content-visibility: visible; }
+#strip .tab.active::before { content: ""; position: absolute; inset: auto -9px 0; height: 9px; pointer-events: none;
+  background: radial-gradient(circle at 0 0, transparent 8.500px, var(--bar) 9px) 0 0 / 9px 9px no-repeat, radial-gradient(circle at 100% 0, transparent 8.500px, var(--bar) 9px) 100% 0 / 9px 9px no-repeat; }
+#strip .tab.active .x { display: grid; }
+#strip .tab.drop { box-shadow: inset 2px 0 var(--accent); }
+#strip .tab.drop:not(.active)::before { content: none; }
+#strip .tab.in.tint::after { inset: auto 0 0; width: auto; height: 2px; }
+#strip .tab.in.active.tint::after { inset: auto 0 auto; top: 0; border-radius: 10px 10px 0 0; }
+#strip .folder { flex: none; min-width: 24px; max-width: 150px; height: 24px; margin: 0 7px 5px; padding: 0 9px; border-radius: 7px; background: var(--hover); }
+#strip .folder.tint { background: color-mix(in oklab, var(--group) 38%, var(--bar)); }
+#strip .folder svg { display: none; }
+#strip .folder .count { padding: 0; color: inherit; opacity: .7; }
+#strip #pins { display: flex; gap: 0; }
+#strip #pins .tab { flex: none; width: 40px; padding: 0; background: none; }
+#strip #pins .tab.active { background: var(--bar); }
+#strip #new { flex: none; min-width: 0; width: 28px; height: 28px; margin: 0 4px 3px 0; padding: 0; justify-content: center; border-radius: 50%; background: none; }
+#strip #new:hover { background: var(--hover); }
+#strip #new .name { display: none; }
+#bar { display: flex; align-items: center; gap: 3px; height: 44px; padding: 0 8px; background: var(--bar); border-bottom: 1px solid var(--line); }
+#bar #url { flex: 1; min-width: 120px; height: 32px; margin: 0 5px; border-radius: 16px; padding-left: 15px; }
+#bar #find { width: 240px; background: var(--hover); height: 32px; }
+#bar .card { flex: none; flex-wrap: nowrap; max-width: 320px; height: 32px; padding: 0 4px 0 11px; background: var(--hover); box-shadow: none; }
+#bar .card span { flex: 0 1 auto; }
+#bar .card button { flex: none; }
+#bar #claude { padding: 5px 11px; white-space: nowrap; }
+#bar #save { height: 32px; border-radius: 16px; }
+#bar #saveBest { padding: 0 12px 0 13px; }
+#dl.busy { color: var(--accent); }
+#me i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font: 600 11px system-ui, sans-serif; }
+.top #stage { inset: 84px 0 0; border-radius: 0; }
+.top.view #palette { margin-top: 10px; width: min(860px, 92%); }
+/* The interface comes above the page while a menu is open. */
+.top.paged #stage { visibility: hidden; }
+
+/* Wallpaper. It lies under everything and keeps the window's size, also
+   while this view is only as big as the sidebar or the tab strip. */
+#wall { position: fixed; inset: 0; z-index: -1; overflow: hidden; display: none; }
+#wall i { position: absolute; top: 0; left: 0; width: var(--full, 100vw); height: 100vh; }
+#wall::after { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: var(--veil, .6); }
+.walled #wall { display: block; }
+.walled.compact:not(.view) #side { background: none; }
+.macos.walled.compact:not(.view) #wall { border-radius: 0 12px 12px 0; }
+.macos.walled.compact.wide:not(.view) #wall { border-radius: 0; }
+.top.paged #wall { height: 84px; }
+.walled.bare #stage { background: none; }
+.walls { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin: 4px 0 14px; }
+.walls button { display: block; width: 100%; text-align: left; border-radius: 10px; min-width: 0; }
+.walls i { display: block; aspect-ratio: 16 / 10; border-radius: 10px; background-color: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
+.walls img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; background: var(--hover); }
+.walls .on :is(i, img) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.walls button:hover :is(i, img) { filter: brightness(1.06); }
+.walls button:disabled { opacity: .5; }
+.walls small { display: block; padding: 5px 2px 0; color: var(--soft); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+input[type=range] { width: 170px; accent-color: var(--accent); }
+
+.menu { position: fixed; z-index: 9; min-width: 170px; padding: 5px; border-radius: 12px; background: var(--stage); box-shadow: 0 8px 30px #0000003d, 0 0 0 1px var(--line); }
+.menu button { display: block; width: 100%; padding: 7px 10px; text-align: left; }
+.menu button:hover, .menu button:focus-visible { background: var(--hover); }
+
+#stage { position: fixed; inset: 8px 8px 8px var(--side); border-radius: 10px; background: var(--stage); overflow-y: auto; scrollbar-width: thin; }
+.hidden-side #stage { left: 8px; }
+#palette { width: min(600px, 88%); margin: 22vh auto 0; border-radius: 16px; background: var(--stage); box-shadow: 0 12px 44px #0000002b, 0 0 0 1px var(--line); padding: 8px; }
+#q { width: 100%; height: 46px; padding: 0 14px; font-size: 17px; outline: 0; user-select: text; -webkit-user-select: text; }
+#hits button { display: flex; width: 100%; gap: 12px; align-items: center; padding: 9px 14px; text-align: left; border-radius: 10px; }
+#hits button.sel { background: color-mix(in oklab, var(--accent) 16%, transparent); }
+#hits .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#hits .u { flex: 1; color: var(--faint); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#hits .k { color: var(--faint); }
+
+.page { max-width: 620px; margin: 0 auto; padding: 48px 28px; }
+.page h1 { font-size: 24px; font-weight: 600; letter-spacing: -.01em; margin-bottom: 24px; }
+.page h2 { font-size: 14px; font-weight: 600; margin: 32px 0 8px; }
+.page p { color: var(--soft); max-width: 62ch; margin-bottom: 10px; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 46px; border-top: 1px solid var(--line); padding: 7px 0; }
+.row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row small { display: block; color: var(--faint); font-size: 12px; overflow-wrap: anywhere; }
+.row small.bad { color: #c0392b; }
+@media (prefers-color-scheme: dark) { .row small.bad { color: #ff8a7a; } }
+.field { background: var(--hover); border-radius: 8px; height: 32px; padding: 0 10px; user-select: text; -webkit-user-select: text; }
+select option { color: #222; background: #fff; }
+.btn { background: var(--hover); padding: 7px 13px; margin: 2px 0; }
+.setup { margin-bottom: 22px; }
+.btn:hover { background: var(--raised); box-shadow: var(--lift); }
+.btn.main { background: var(--ink); color: var(--stage); }
+code { display: block; background: var(--hover); border-radius: 8px; padding: 10px 12px; font: 12px/1.5 ui-monospace, Consolas, monospace; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
+.color { width: 30px; height: 30px; padding: 0; flex: none; }
+#close { position: sticky; float: right; top: 12px; margin: 12px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+#mem { font-size: 11px; color: var(--faint); padding: 4px 6px; flex: none; font-variant-numeric: tabular-nums; }
+#mem:hover { color: var(--ink); background: var(--hover); }
+.total { font-size: 34px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.row .mb { color: var(--soft); font-variant-numeric: tabular-nums; flex: none; }
+#who { position: fixed; inset: 0; z-index: 8; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; overflow-y: auto; padding: 60px 24px; }
+#who[hidden] { display: none; }
+#who h1 { font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
+#who .who { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; max-width: 720px; }
+#who .who button { width: 132px; padding: 18px 10px 14px; border-radius: 16px; }
+#who .who button:hover, #who .who button:focus-visible { background: var(--hover); }
+#who .who i { display: grid; place-items: center; width: 68px; height: 68px; margin: 0 auto 12px; border-radius: 50%; color: #fff; font: 600 26px system-ui, sans-serif; }
+#who .who i.add { background: var(--hover); color: var(--soft); }
+#who .who i.add svg { width: 24px; height: 24px; }
+#who .who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#who .who small { color: var(--faint); font-size: 12px; }
+#who label { display: flex; gap: 8px; align-items: center; color: var(--soft); }
+#get { padding: 3px 10px; font-size: 12px; flex: none; }
+img.ext { width: 18px; height: 18px; object-fit: contain; flex: none; }
+.menu img.ext { margin-right: 8px; vertical-align: -4px; }
+.menu .fav { margin-right: 8px; display: inline-grid; place-items: center; width: 18px; height: 18px; vertical-align: -2px; }
+.page img.ext, .page .ext-letter { width: 32px; height: 32px; }
+.page .ext-letter { font-size: 14px; border-radius: 8px; }
+</style>
+
+<div id="wall"><i></i></div>
+<div id="edge"></div>
+<aside id="side">
+  <div id="top" data-drag>
+    <div class="space" data-drag></div>
+    <button class="icon" data-c="back" title="Back"></button>
+    <button class="icon" data-c="forward" title="Forward"></button>
+    <button class="icon" data-c="reload" title="Reload"></button>
+    <button class="icon" data-c="compact" title="Compact mode"></button>
+    <span id="win" style="display:contents" hidden></span>
+  </div>
+  <div id="url">
+    <button id="host">Search or enter address</button>
+    <button class="icon" id="grab" title="Download this video" hidden></button>
+    <button class="btn main" id="get" title="Add this extension to Drift" hidden>Add</button>
+    <button class="icon" id="puzzle" title="Extensions" hidden></button>
+    <button class="icon" id="shield" title="uBlock Origin for this site" hidden></button>
+    <button class="icon" id="star" title="Bookmark this page"></button>
+    <button class="icon" id="tune" title="Boost this site"></button>
+  </div>
+  <form id="find" hidden>
+    <input placeholder="Find in page" aria-label="Find in page">
+    <button class="icon" type="button" title="Close find"></button>
+  </form>
+  <div id="save" hidden><button id="saveBest"><span></span></button><button id="saveAs" title="Choose quality" aria-label="Choose quality"></button></div>
+  <div id="pins"></div>
+  <button class="tab" id="new"></button>
+  <div id="tabs"></div>
+  <div id="cards" style="display:contents"></div>
+  <div id="claude" hidden>Claude is using this browser</div>
+  <div id="jobs"></div>
+  <div id="modsay" role="status" hidden></div>
+  <div id="modbar"></div>
+  <div id="foot">
+    <button class="icon" id="dl" title="Library: history and downloads"></button>
+    <div id="profiles"></div>
+    <button id="mem" title="Memory Drift is using. Click for details." hidden></button>
+    <button class="icon" id="me"></button>
+    <button class="icon" id="cog" title="Settings"></button>
+  </div>
+  <div id="grip"></div>
+</aside>
+<main id="stage"></main>
+<div id="who" data-drag hidden></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const send = (cmd, o = {}) => window.ipc?.postMessage(JSON.stringify({ cmd, ...o }));
+const el = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k in e && k !== "style" ? (e[k] = v) : e.setAttribute(k, v);
+  e.append(...kids.filter((k) => k != null && k !== false));
+  return e;
+};
+const PATHS = {
+  back: "M10 3 5 8l5 5", forward: "m6 3 5 5-5 5", reload: "M13 8a5 5 0 1 1-1.5-3.5L13 6M13 2.5V6H9.500",
+  compact: "M2.500 3.500h11v9h-11zM6.500 3.500v9", star: "m8 2.200 1.700 3.600 3.900.500-2.900 2.700.800 3.900L8 11l-3.500 1.900.800-3.900L2.400 6.300l3.900-.500z",
+  down: "M8 2.500v8M4.500 7.500 8 11l3.500-3.500M3 13.500h10", x: "m4 4 8 8M12 4l-8 8", plus: "M8 3v10M3 8h10",
+  cog: "M2.500 5h6M12 5h1.500M2.500 11H4M7.500 11h6M8.500 3.200v3.600h3.500V3.200zM4 9.200v3.600h3.500V9.200z",
+  tune: "M8 2v3M8 11v3M2 8h3M11 8h3M4 4l1.800 1.800M10.200 10.200 12 12M12 4l-1.800 1.800M5.800 10.200 4 12", right: "m6 3 5 5-5 5",
+  shield: "M8 2 3 3.800v4c0 3 2.200 5.200 5 6.200 2.800-1 5-3.200 5-6.200v-4z",
+  puzzle: "M6 4a1.500 1.500 0 1 1 3 0v.500h3.500V8H12a1.500 1.500 0 1 0 0 3h.500v2.500h-9V10H4a1.500 1.500 0 1 0 0-3h-.500V4.500H6z",
+  min: "M3 8h10", max: "M3.500 3.500h9v9h-9z",
+};
+const icon = (n) => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
+  s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", PATHS[n]); s.append(p);
+  return s;
+};
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, "") || u; } catch { return u; } };
+let S = null, view = null, sel = 0, hits = [], dragging = null, asNew = true;
+
+// ---- sidebar ----
+for (const b of document.querySelectorAll("[data-c]")) {
+  b.append(icon(b.dataset.c)); b.onclick = () => send("command", { name: b.dataset.c });
+}
+$("#grab").append(icon("down")); $("#star").append(icon("star")); $("#dl").append(icon("down")); $("#cog").append(icon("cog")); $("#tune").append(icon("tune"));
+$("#find button").append(icon("x"));
+$("#new").append(icon("plus"), el("span", { className: "name" }, "New tab"));
+$("#new").onclick = () => ask("new-tab");
+$("#host").onclick = () => ask(S?.active ? "focus-url" : "new-tab");
+$("#shield").append(icon("shield"));
+$("#shield").onclick = () => { const r = $("#shield").getBoundingClientRect(); send("ext_click", { rect: [r.x, r.y, r.width, r.height] }); };
+$("#puzzle").append(icon("puzzle"));
+$("#puzzle").onclick = (e) => {
+  const r = $("#puzzle").getBoundingClientRect(), rect = [r.x, r.y, r.width, r.height];
+  menu(e, [...S.extensions.filter((x) => x.on).map((x) => [x.name, () => send("ext_click", { key: x.key, rect }), extIcon(x)]), "-", ["Manage extensions", () => show("extensions")]]);
+};
+$("#get").onclick = () => { ext.busy = true; ext.error = ""; ext.offer = null; show("offer"); send("ext_get"); };
+$("#star").onclick = () => send("bookmark");
+$("#dl").onclick = () => toggle("library");
+$("#tune").onclick = () => toggle("boost");
+$("#cog").onclick = () => toggle("settings");
+// Pages that surely hold a video get a full button; others, where a post may or may not have one, a small one.
+function clip(url) {
+  let u; try { u = new URL(url); } catch { return ""; }
+  if (/\/shorts\//.test(u.pathname)) return "Short";
+  if (/\/reels?\//.test(u.pathname)) return "Reel";
+  return /(^|\.)(youtube\.com|youtu\.be|vimeo\.com|tiktok\.com|fb\.watch)$/.test(u.hostname) || /\/(videos|watch|tv)\b/.test(u.pathname) ? "video" : "";
+}
+const save = (quality) => send("download", { quality, signed_in: false });
+$("#saveBest").prepend(icon("down")); $("#saveAs").append(icon("right"));
+$("#saveBest").onclick = () => { const d = saving(); d ? (lib.tab = "downloads", show("library")) : save("best"); };
+$("#saveAs").onclick = (e) => menu(e, qualities(save));
+const saving = () => S.downloads.find((d) => d.url === S.url && ["starting", "downloading", "finishing"].includes(d.status));
+function saveButton() {
+  const what = S.video && clip(S.url), d = what && saving(), did = what && !d && S.downloads.find((x) => x.url === S.url)?.status === "done";
+  $("#save").hidden = !what; $("#grab").hidden = !S.video || !!what;
+  if (!what) return;
+  $("#save").style.setProperty("--done", d ? (d.percent ?? 0) / 100 : 0);
+  $("#saveBest span").textContent = d ? (d.status === "downloading" && d.percent != null ? `Downloading ${Math.round(d.percent)}%` : d.status === "finishing" ? "Finishing…" : "Starting…") : did ? "Download again" : `Download ${what}`;
+  $("#saveBest").title = d ? "Show downloads" : "Best quality. Use the arrow for other sizes or audio only.";
+}
+$("#grab").onclick = (e) => menu(e, qualities((quality) => send("download", { quality, signed_in: false })));
+$("#me").onclick = (e) => profileMenu(e);
+$("#profiles").oncontextmenu = (e) => profileMenu(e);
+const NEW_COLORS = ["#4a7dc9", "#5b9a6b", "#9a5bb0", "#c9a14a", "#c94a6d"];
+const addProfile = () => send("profile_add", { name: `Profile ${S.profiles.length + 1}`, color: NEW_COLORS[(S.profiles.length - 1) % NEW_COLORS.length] });
+function profileMenu(e) {
+  menu(e, [...S.profiles.map((p) => [(p.id === S.current ? "✓ " : "") + p.name, () => p.id !== S.current && send("profile_switch", { id: p.id })]), "-",
+    ["New profile", addProfile], ["Manage profiles", () => show("settings")]]);
+}
+
+// The same parts make up both layouts; they only move.
+const side = $("#side"), strip = el("div", { id: "strip", "data-drag": "" }), bar = el("div", { id: "bar" });
+const [goBack, goOn, again, tuck] = document.querySelectorAll("#top [data-c]");
+const part = Object.fromEntries(["top", "url", "find", "save", "pins", "new", "tabs", "cards", "claude", "jobs", "foot", "grip", "win", "dl", "cog", "profiles", "me", "mem", "modbar", "modsay"].map((n) => [n, $("#" + n)]));
+const gap = $("#top .space");
+let onTop = false;
+function arrange(top) {
+  if (onTop === top) return;
+  onTop = top;
+  const { url, find, save, pins, tabs, cards, claude, jobs, foot, grip, win, dl, cog, profiles, me, mem, modbar, modsay } = part;
+  if (top) {
+    strip.replaceChildren(pins, tabs, part.new, gap, win); bar.replaceChildren(goBack, goOn, again, url, find, save, cards, claude, modsay, modbar, mem, dl, me, cog);
+    side.replaceChildren(strip, bar, jobs, profiles, grip);
+  } else {
+    part.top.replaceChildren(gap, goBack, goOn, again, tuck, win); foot.replaceChildren(dl, profiles, mem, me, cog);
+    side.replaceChildren(part.top, url, find, save, pins, part.new, tabs, cards, claude, jobs, modsay, modbar, foot, grip);
+  }
+}
+const collapsed = () => S?.settings.compact && !S.settings.top_tabs;
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+let leaving = 0;
+const reveal = (on) => { clearTimeout(leaving); if (collapsed() && S.revealed !== on) send("reveal", { on, still: still.matches }); };
+const busy = () => $(".menu") || !$("#find").hidden || dragging || document.activeElement?.closest?.("#side input");
+$("#edge").onmouseenter = () => reveal(true);
+$("#side").onmouseenter = () => clearTimeout(leaving);
+// The sidebar has slid in. If the pointer is already gone, go away again.
+function arrived() { if (!$("#side").matches(":hover") && !$("#edge").matches(":hover") && !busy()) leaving = setTimeout(() => reveal(false), 700); }
+$("#side").onmouseleave = $("#edge").onmouseleave = (e) => { clearTimeout(leaving); if (e.clientX > 0) leaving = setTimeout(() => { if (!busy()) reveal(false); }, 180); };
+document.addEventListener("mousedown", (e) => {
+  if (!e.target.closest(".menu")) closeMenu();
+  if (e.button === 0 && "drag" in e.target.dataset) send("drag");
+});
+$("#grip").onpointerdown = (e) => {
+  e.target.setPointerCapture(e.pointerId);
+  e.target.onpointermove = (m) => send("sidebar", { width: m.clientX });
+  e.target.onpointerup = () => (e.target.onpointermove = null);
+};
+const find = (back) => { const q = $("#find input").value; if (q) send("find", { q, back }); };
+$("#find").onsubmit = (e) => { e.preventDefault(); find(false); };
+$("#find input").onkeydown = (e) => { if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); find(true); } if (e.key === "Escape") endFind(); };
+$("#find button").onclick = () => endFind();
+function endFind() { $("#find").hidden = true; send("overlay", { on: false }); reveal(false); }
+
+// Asks for a short text in place, near where the person clicked.
+function askText(ev, label, value, done) {
+  const i = el("input", { className: "field", value, placeholder: label, ariaLabel: label, maxLength: 80 });
+  menu(ev, []); $(".menu").append(i); i.focus(); i.select();
+  i.onkeydown = (e) => { if (e.key === "Enter") { closeMenu(); done(i.value.trim()); } };
+}
+const qualities = (go) => [["Best quality", "best"], ["1080p", "p1080"], ["720p, smaller file", "p720"], ["Audio only", "audio"]].map(([t, q]) => [t, () => go(q)]);
+function closeMenu() { $(".menu")?.remove(); overPage(); }
+// With tabs on top a menu hangs over the page, so the window has to lift the
+// interface above it. Told once per turn, when the menu has its final size.
+let lifted = false;
+function overPage() {
+  queueMicrotask(() => {
+    const m = S?.settings.top_tabs && S.active && !view && $(".menu");
+    if (!m && !lifted) return;
+    lifted = !!m;
+    const b = m && m.getBoundingClientRect();
+    send("menu", { rect: m ? [b.left - 1, b.top - 1, b.width + 2, b.height + 2] : null });
+  });
+}
+addEventListener("blur", () => { if (S?.os === "windows") closeMenu(); });
+function menu(ev, items) {
+  ev.preventDefault(); ev.stopPropagation(); closeMenu();
+  const m = el("div", { className: "menu" }, ...items.filter(Boolean).map((i) => i === "-" ? el("hr") : el("button", { onclick: (e) => { closeMenu(); i[1](e); } }, i[2], i[0])));
+  document.body.append(m);
+  placeMenu(ev);
+}
+function placeMenu(ev) {
+  const m = $(".menu");
+  // Menus stay over the sidebar, since the page is drawn above this layer.
+  const limit = view || !S?.active || S.settings.top_tabs ? innerWidth : S.settings.sidebar_width;
+  m.style.left = Math.max(6, Math.min(ev.clientX, limit - m.offsetWidth - 6)) + "px";
+  m.style.top = Math.max(6, Math.min(ev.clientY, innerHeight - m.offsetHeight - 6)) + "px";
+  overPage();
+}
+const badIcons = new Set();
+function favicon(t) {
+  const h = host(t.url), f = el("span", { className: "fav" }, (h[0] || "·").toUpperCase());
+  if (/^https?:/.test(t.url) && !badIcons.has(h)) {
+    const i = el("img", { alt: "", loading: "lazy", draggable: false, referrerPolicy: "no-referrer" });
+    i.onload = () => { f.style.background = "none"; f.replaceChildren(i); };
+    i.onerror = () => { badIcons.add(h); i.remove(); };
+    i.src = new URL("/favicon.ico", t.url).href;
+    f.append(i);
+  }
+  return f;
+}
+// Rows are kept and reused, so a long tab list stays cheap to update.
+let rows = new Map();
+function tabs(list) {
+  const next = new Map();
+  for (const t of list) {
+    const key = JSON.stringify([t, S.folders.find((f) => f.id === t.folder)?.color ?? null, S.folders.length, S.profiles.length, S.current, !!S.active, t.id === S.active, t.id === S.split, !!view]), old = rows.get(t.id);
+    next.set(t.id, old?.key === key ? old : { key, url: t.url, node: tab(t, old && host(old.url) === host(t.url) && old.node.querySelector(".fav")) });
+  }
+  rows = next;
+  const node = (t) => rows.get(t.id).node, known = new Set(S.folders.map((f) => f.id));
+  return {
+    pins: list.filter((t) => t.pinned).map(node),
+    rest: [
+      ...S.folders.flatMap((f) => {
+        const inside = list.filter((t) => !t.pinned && t.folder === f.id);
+        return [folder(f, inside), ...inside.filter((t) => f.open || t.id === S.active).map(node)];
+      }),
+      ...list.filter((t) => !t.pinned && !known.has(t.folder)).map(node),
+    ],
+  };
+}
+function place(box, nodes) {
+  if (nodes.length !== box.children.length || nodes.some((n, i) => box.children[i] !== n)) box.replaceChildren(...nodes);
+}
+// The icon of the row it replaces is kept, so icons do not flicker.
+function tab(t, kept) {
+  const b = el("div", { className: "tab", tabIndex: 0, role: "button", title: `${t.title || t.url}${t.awake ? "" : " (asleep)"}`, draggable: true },
+    kept || favicon(t), el("span", { className: "name" }, t.title || host(t.url)),
+    el("button", { className: "x", title: "Close tab", onclick: (e) => { e.stopPropagation(); send("close", { id: t.id }); } }, icon("x")));
+  const group = !t.pinned && S.folders.find((f) => f.id === t.folder);
+  b.classList.toggle("in", !!group);
+  paint(b, group?.color);
+  b.classList.toggle("active", t.id === S.active && !view);
+  b.classList.toggle("split", t.id === S.split);
+  b.classList.toggle("asleep", !t.awake); b.classList.toggle("loading", t.loading);
+  b.onclick = () => { leave(); send("activate", { id: t.id }); };
+  b.onkeydown = (e) => { if (e.key === "Enter" && e.target === b) b.click(); };
+  b.onauxclick = (e) => { if (e.button === 1) send("close", { id: t.id }); };
+  b.oncontextmenu = (e) => menu(e, [
+    ["Rename", () => askText(e, "Tab name", t.title, (name) => send("rename_tab", { id: t.id, name }))],
+    ["Copy link", () => send("copy", { text: t.url })],
+    ["Copy as Markdown", () => send("copy", { text: `[${t.title.replace(/[\[\]]/g, "")}](${t.url})` })],
+    ["Duplicate", () => send("duplicate", { id: t.id })],
+    "-",
+    [t.pinned ? "Unpin" : "Pin to top", () => send("pin", { id: t.id })],
+    t.pinned && t.strayed && ["Reset to pinned page", () => send("reset_pin", { id: t.id })],
+    t.pinned && t.strayed && ["Pin this page instead", () => send("pin_here", { id: t.id })],
+    ["Put in folder", () => folderMenu(e, t)],
+    S.split === t.id ? ["End split view", () => send("split", { id: null })] : t.id !== S.active && S.active && ["Split with current tab", () => send("split", { id: t.id })],
+    S.split && ["Switch split layout", () => send("command", { name: "split-layout" })],
+    S.profiles.length > 1 && ["Move to profile", () => menu(e, S.profiles.filter((p) => p.id !== S.current).map((p) => [p.name, () => send("move_profile", { id: t.id, profile: p.id })]))],
+    S.profiles.length > 1 && [`Always open ${host(t.url)} in`, () => menu(e, S.profiles.map((p) => [p.name, () => send("route", { host: host(t.url), profile: p.id })]))],
+    ...modTabMenu.map(([name, f]) => [name, () => f(asTab(t))]),
+    "-",
+    t.awake && t.id !== S.active && ["Sleep now", () => send("sleep_now", { id: t.id })],
+    ["Close tab", () => send("close", { id: t.id })],
+  ]);
+  b.ondragstart = (e) => { dragging = t.id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); };
+  b.ondragend = () => { dragging = null; draw(); };
+  b.ondragover = (e) => { if (dragging) { e.preventDefault(); b.classList.add("drop"); } };
+  b.ondragleave = () => b.classList.remove("drop");
+  b.ondrop = (e) => { e.preventDefault(); if (dragging !== t.id) send("move", { id: dragging, before: t.id }); };
+  return b;
+}
+// Marks a row with its folder's color.
+function paint(node, color) { node.classList.toggle("tint", !!color); node.style.setProperty("--group", color || "transparent"); }
+function colorMenu(ev, now, pick) {
+  menu(ev, []);
+  $(".menu").append(el("div", { className: "swatches" }, ...[...S.folderColors, ""].map((c) => {
+    const dot = el("i", { className: c ? "" : "none" }); paint(dot, c);
+    return el("button", { className: c === now ? "on" : "", title: c ? "Color" : "No color", ariaLabel: c ? `Color ${c}` : "No color", onclick: () => { closeMenu(); pick(c); } }, dot);
+  })));
+  placeMenu(ev);
+}
+const folderMenu = (e, t) => menu(e, [
+  ...S.folders.map((f) => [f.name, () => send("tab_folder", { id: t.id, folder: f.id })]),
+  S.folders.length && "-",
+  t.folder && ["Take out of folder", () => send("tab_folder", { id: t.id, folder: null })],
+  ["New folder", () => askText(e, "Folder name", "", (name) => name && send("folder_add", { name, tab: t.id }))],
+]);
+function folder(f, inside) {
+  const b = el("button", { className: "tab folder" + (f.open ? " open" : ""), title: f.name }, icon("right"), el("span", { className: "name" }, f.name), !f.open && inside.length > 0 && el("span", { className: "count" }, inside.length));
+  const edit = (o) => send("folder_edit", { id: f.id, name: f.name, open: f.open, color: f.color, ...o });
+  paint(b, f.color);
+  b.onclick = () => edit({ open: !f.open });
+  b.oncontextmenu = (e) => menu(e, [
+    ["Rename", () => askText(e, "Folder name", f.name, (name) => name && edit({ name }))],
+    ["Color", () => colorMenu(e, f.color, (color) => edit({ color }))],
+    ["Close all tabs inside", () => inside.forEach((t) => send("close", { id: t.id }))],
+    ["Remove folder, keep tabs", () => send("folder_delete", { id: f.id })],
+  ]);
+  b.ondragover = (e) => { if (dragging) { e.preventDefault(); b.classList.add("over"); } };
+  b.ondragleave = () => b.classList.remove("over");
+  b.ondrop = (e) => { e.preventDefault(); send("tab_folder", { id: dragging, folder: f.id }); };
+  return b;
+}
+// Tells the window the exact background color, which it paints itself.
+let tinted = "";
+const root = () => document.documentElement;
+function tint() {
+  const key = root().style.getPropertyValue("--accent") + matchMedia("(prefers-color-scheme: dark)").matches;
+  if (key === tinted) return;
+  tinted = key;
+  const c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+  const probe = el("i", { style: "color:var(--bg)" }); document.body.append(probe);
+  c.fillStyle = getComputedStyle(probe).color; probe.remove(); c.fillRect(0, 0, 1, 1);
+  send("tint", { rgb: [...c.getImageData(0, 0, 1, 1).data].slice(0, 3) });
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => S && tint());
+// Only tabs that changed are sent; the rest are remembered from before.
+let sent = new Map();
+function render(s) {
+  for (const t of s.tabs) sent.set(t.id, t);
+  s.tabs = s.order.map((id) => sent.get(id));
+  sent = new Map(s.tabs.map((t) => [t.id, t]));
+  S = s; if (!dragging) draw(); modsTurn();
+}
+// Who is browsing, asked when Drift opens.
+function who(cur) {
+  const w = $("#who"), was = !w.hidden;
+  w.hidden = !S.picking; side.inert = $("#stage").inert = S.picking;
+  if (!S.picking) return w.replaceChildren();
+  const tile = (face, name, note, go) => el("button", { onclick: go, title: name }, face, el("span", {}, name), el("small", {}, note));
+  const keep = el("input", { type: "checkbox", checked: S.app.ask_profile, onchange: (e) => app("ask_profile", e.target.checked) });
+  w.replaceChildren(el("h1", {}, "Who's browsing?"),
+    el("div", { className: "who" }, ...S.profiles.map((p) => tile(el("i", { style: `background:${p.color}` }, (p.name.trim()[0] || "?").toUpperCase()), p.name, p.tabs === 1 ? "1 tab" : `${p.tabs} tabs`, () => send("profile_pick", { id: p.id }))),
+      tile(el("i", { className: "add" }, icon("plus")), "New profile", "Start fresh", addProfile)),
+    el("label", {}, keep, "Ask every time Drift opens"));
+  if (!was) w.querySelectorAll(".who button")[S.profiles.indexOf(cur)]?.focus({ focusVisible: false });
+}
+addEventListener("keydown", (e) => {
+  if (!S?.picking) return;
+  const all = [...document.querySelectorAll("#who .who button")], at = all.indexOf(document.activeElement), step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (step) { e.preventDefault(); all[(at + step + all.length) % all.length].focus(); }
+  else if (/^[1-9]$/.test(e.key) && S.profiles[e.key - 1]) send("profile_pick", { id: S.profiles[e.key - 1].id });
+});
+const app = (key, on) => { S.app[key] = on; send("app", S.app); };
+
+// All of Drift's memory as one number, and what it is made of.
+let mem = null;
+const askMemory = () => { if (S && !S.picking && document.visibilityState === "visible" && (S.app.show_memory || view === "memory")) send("memory"); };
+const size = (mb) => (mb < 1000 ? `${mb} MB` : `${(mb / 1024).toFixed(1)} GB`);
+function memory(m) { mem = m; $("#mem").textContent = size(m.total); if (view === "memory" && !$("#stage :focus")) draw(); }
+setInterval(askMemory, 5000); $("#mem").onclick = () => toggle("memory");
+function memoryPage() {
+  if (!mem) return page("Memory", el("p", {}, "Counting…"));
+  return page("Memory", el("div", { className: "total" }, size(mem.total)),
+    el("p", {}, `Everything Drift is using right now, all profiles included. ${S.os === "macos" ? "Activity Monitor lists the same parts one by one, because macOS runs each web page in a process of its own." : ""}`),
+    ...mem.parts.map((p) => el("div", { className: "row" }, el("div", { className: "grow" }, p.name || "Untitled", el("small", {}, p.tab ? "Tab" : "")), el("span", { className: "mb" }, size(p.mb)))),
+    el("h2", {}, "Use less"), el("div", { className: "row" }, el("div", { className: "grow" }, "Sleeping tabs cost almost nothing", el("small", {}, `${S.awake} of ${S.tabs.length} tabs here are awake.`)), el("button", { className: "btn", onclick: () => show("settings") }, "Memory settings")));
+}
+function draw() {
+  const cur = S.profiles.find((p) => p.id === S.current), root = document.documentElement;
+  root.style.setProperty("--accent", cur.color);
+  root.style.setProperty("--side", S.settings.sidebar_width + "px");
+  const top = S.settings.top_tabs;
+  arrange(top);
+  document.body.className = [S.os, top ? "top" : S.settings.compact && "compact", view && "view", S.active && !view && "paged", S.hidden && "hidden-side"].filter(Boolean).join(" ");
+  tint(); paper(); $("#mem").hidden = !S.app.show_memory; who(cur);
+  if (S.picking) return;
+  if (S.os === "windows" && !$("#win").childNodes.length) {
+    $("#win").hidden = false;
+    for (const [n, op, t] of [["min", "min", "Minimize"], ["max", "max", "Maximize"], ["x", "close", "Close"]])
+      $("#win").append(el("button", { className: "icon", title: t, onclick: () => send("window", { op }) }, icon(n)));
+  }
+  $("#host").textContent = S.url ? (top ? S.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") : host(S.url)) : "Search or enter address"; $("#host").title = S.url;
+  saveButton(); $("#shield").hidden = S.os !== "macos" || !S.url || !S.settings.block_ads || S.engine === "servo";
+  $("#get").hidden = S.store !== false; $("#tune").hidden = S.store === false; if (S.store === false) $("#star").hidden = true; $("#puzzle").hidden = !S.url || S.engine === "servo" || !S.extensions.some((x) => x.on); $("#star").hidden = !S.url; $("#star").classList.toggle("on", S.bookmarked);
+  const row = tabs(S.tabs), at = $("#tabs").scrollTop;
+  place($("#pins"), row.pins); place($("#tabs"), row.rest); $("#tabs").scrollTop = at;
+  $("#claude").hidden = !S.controlled; $("#tune").hidden = !S.url; $("#tune").classList.toggle("on", !!S.boost);
+  const act = (t, f) => el("button", { onclick: f }, t);
+  $("#cards").replaceChildren(
+    ...(S.glance ? [el("div", { className: "card" }, el("span", { title: S.glance.url }, S.glance.title || host(S.glance.url)),
+      ...[["Open", "open"], ["Split", "split"], ["Close", "close"]].map(([t, op]) => act(t, () => send("glance", { op }))))] : []),
+    ...S.media.map((m) => el("div", { className: "card" }, el("span", { title: m.title }, "♪ " + m.title), act("Go to", () => send("activate", { id: m.id })), act("Pause", () => send("pause", { id: m.id })))));
+  const going = S.downloads.filter((d) => ["starting", "downloading", "finishing"].includes(d.status));
+  $("#dl").classList.toggle("busy", going.length > 0);
+  $("#me").replaceChildren(el("i", {}, (cur.name.trim()[0] || "?").toUpperCase())); $("#me").title = `${cur.name}: switch profile`;
+  $("#jobs").replaceChildren(...going.slice(0, 3).map((d) =>
+    el("button", { className: "job", onclick: () => { lib.tab = "downloads"; show("library"); } }, el("b", {}, d.title),
+      el("div", { className: "bar" }, el("i", { style: `width:${d.percent ?? 4}%` })))));
+  $("#profiles").replaceChildren(...S.profiles.map((p) => {
+    const b = el("button", { className: "dot" + (p.id === S.current ? " on" : ""), title: p.id === S.current ? p.name : `Open ${p.name}`, onclick: () => p.id !== S.current && send("profile_switch", { id: p.id }) },
+      el("i", { style: `background:${p.color}` }));
+    return b;
+  }));
+  const busy = document.activeElement?.closest?.("#stage input, #stage select, #stage textarea");
+  if (!view) { if (S.active) $("#stage").replaceChildren(); else if (!$("#palette")) palette(""); }
+  else if (view !== "palette" && !busy) {
+    const at = $("#stage").scrollTop;
+    $("#stage").replaceChildren({ settings, library: libraryPage, boost: boostPage, wallpaper: wallPage, extensions: extPage, offer: offerPage, asks: asksPage, memory: memoryPage, mods: modsPage, mod: () => page(modOwn.title, modOwn.node) }[view]()); $("#stage").scrollTop = at;
+  }
+}
+
+// ---- stage: address palette, downloads, settings ----
+function show(v) { view = v; if (v === "library") loadLibrary(); if (v === "memory" || v === "settings") send("memory"); send("overlay", { on: true }); if (S) draw(); }
+function leave() { if (view === "mods") modLeave(); if (view) { if (view === "offer") send("ext_add", { yes: false }); if (view === "asks") { asks.forEach((a) => send("ext_answer", { ticket: a.ticket, yes: false })); asks = []; } if (view === "wallpaper") Object.assign(wall, { q: "", page: 1, list: [], error: "", none: false, looking: false }); view = null; Object.assign(lib, { q: "", history: [], closed: [] }); $("#stage").replaceChildren(); } }
+function dismiss() { leave(); send("overlay", { on: false }); if (S) draw(); }
+function toggle(v) { view === v ? dismiss() : show(v); }
+function ask(what) {
+  if (what === "downloads" || what === "library") { lib.tab = what === "downloads" ? what : "history"; return view === "library" ? draw() : show("library"); }
+  if (what === "new-tab" || what === "focus-url") { asNew = what === "new-tab" || !S?.active; show("palette"); palette(asNew ? "" : S.url); }
+  else if (what === "find") { $("#find").hidden = false; $("#find input").focus(); $("#find input").select(); }
+  else toggle(what);
+}
+const SITES = {
+  youtube: "https://www.youtube.com/results?search_query=", github: "https://github.com/search?q=", reddit: "https://www.reddit.com/search/?q=",
+  wikipedia: "https://en.wikipedia.org/w/index.php?search=", amazon: "https://www.amazon.com/s?k=", maps: "https://www.google.com/maps/search/",
+  images: "https://duckduckgo.com/?ia=images&iax=images&q=", crates: "https://crates.io/search?q=", npm: "https://www.npmjs.com/search?q=", mdn: "https://developer.mozilla.org/en-US/search?q=",
+};
+let site = null;
+function commands() {
+  const c = (name) => () => { dismiss(); send("command", { name }); }, on = S.tabs.find((t) => t.id === S.active);
+  return [
+    on && ["Duplicate tab", c("duplicate")], on && ["Copy page address", c("copy-url")], on && ["Boost this site", () => ask("boost")],
+    on && S.engine && S.settings.servo && S.os === "macos" && [S.engine === "servo" ? "Always use the Mac's engine for this site" : "Always use Servo for this site", c("engine")],
+    on && ["Measure spacing and layout", c("design")], on && ["Check this page's layout", c("design-check")], on && ["Pick a color from the screen", c("pick-color")],
+    on && ["Phone width 390", c("width-390")], on && ["Tablet width 768", c("width-768")], on && ["Laptop width 1024", c("width-1024")], on && ["Full page width", c("width-0")], on && ["Inspect page (developer tools)", c("devtools")],
+    on && ["Hide elements on this page", c("zap")], ["Reopen closed tab", c("reopen")], !S.settings.top_tabs && ["Toggle compact mode", c("compact")], [S.settings.top_tabs ? "Move tabs to the side" : "Move tabs to the top", c("layout")],
+    S.split && ["Switch split layout", c("split-layout")], S.split && ["End split view", () => { dismiss(); send("split", { id: null }); }],
+    on && [on.pinned ? "Unpin tab" : "Pin tab", () => { dismiss(); send("pin", { id: on.id }); }],
+    on?.pinned && on.strayed && ["Reset pinned tab", () => { dismiss(); send("reset_pin", { id: on.id }); }],
+    ...(on ? S.folders.map((f) => [`Move tab to folder ${f.name}`, () => { dismiss(); send("tab_folder", { id: on.id, folder: f.id }); }]) : []),
+    ...S.profiles.filter((p) => p.id !== S.current).map((p) => [`Open profile ${p.name}`, () => { dismiss(); send("profile_switch", { id: p.id }); }]),
+    ["Open library", () => ask("library")], ["Open downloads", () => ask("downloads")], ["Open settings", () => show("settings")], ["Show memory use", () => show("memory")], ["Change wallpaper", () => show("wallpaper")], ["Manage extensions", () => show("extensions")],
+    ["Manage mods", () => show("mods")], ["Make a mod", () => { modOpen(); show("mods"); }], M.on.length > 0 && ["Turn off all mods", () => { dismiss(); send("mods_off"); }],
+    ...modCommands.map(([t, f]) => [t, () => { dismiss(); f(); }]),
+  ].filter(Boolean);
+}
+function palette(text) {
+  const q = el("input", { id: "q", placeholder: "Search, enter address, or type a command", autocomplete: "off", spellcheck: false, value: text });
+  $("#stage").replaceChildren(el("div", { id: "palette" }, el("div", { id: "line" }, q), el("div", { id: "hits" })));
+  hits = []; sel = -1; site = null; q.focus(); q.select(); send("suggest", { q: "" });
+  const chip = (name) => { site = name; $("#chip")?.remove(); if (name) { q.before(el("span", { id: "chip" }, name)); q.value = ""; q.placeholder = `Search ${name}`; hits = []; $("#hits").replaceChildren(); } };
+  q.oninput = () => { sel = -1; if (!site) send("suggest", { q: q.value }); };
+  q.onkeydown = (e) => {
+    if (e.key === "Escape") return dismiss();
+    const named = Object.keys(SITES).find((n) => n.startsWith(q.value.trim().toLowerCase().replace(/\.(com|org)$/, "")));
+    if (e.key === "Tab" && !site && q.value.trim().length > 1 && named) { e.preventDefault(); return chip(named); }
+    if (e.key === "Backspace" && site && !q.value) return chip(null);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); const n = hits.length + 1;
+      sel = ((sel + 1 + (e.key === "ArrowDown" ? 1 : -1) + n) % n) - 1; mark();
+    }
+    if (e.key === "Enter" && !e.isComposing) go(hits[sel]);
+  };
+}
+function go(h) {
+  if (h?.run) return h.run();
+  let input = h ? h.url : $("#q").value;
+  if (!input.trim()) return;
+  if (site && !h) input = SITES[site] + encodeURIComponent(input.trim());
+  const fresh = asNew || !S.active;
+  leave();
+  h?.tab ? send("activate", { id: h.tab }) : send("open", { input, new: fresh });
+}
+function mark() { [...$("#hits").children].forEach((b, i) => b.classList.toggle("sel", i === sel)); }
+function suggestions(q, list) {
+  const box = $("#q"); if (!box || site || (box.value !== q && q !== "")) return;
+  const typed = q.trim().toLowerCase();
+  const cmds = typed.length > 1 ? commands().filter(([t]) => typed.split(/\s+/).every((w) => t.toLowerCase().includes(w))).slice(0, 4) : [];
+  hits = [...list, ...cmds.map(([title, run]) => ({ title, run, kind: "command" }))];
+  $("#hits").replaceChildren(...hits.map((h, i) => el("button", { tabIndex: -1, onclick: () => go(h), onmousemove: () => { if (sel !== i) { sel = i; mark(); } } },
+    h.run ? el("span", { className: "fav" }, "›") : favicon(h), el("span", { className: "t" }, h.title), el("span", { className: "u" }, h.run ? "" : host(h.url)),
+    h.kind !== "history" && el("span", { className: "k" }, { tab: "Open tab", bookmark: "Bookmark", command: "Command" }[h.kind]))));
+}
+const page = (title, ...kids) => {
+  const f = document.createDocumentFragment();
+  f.append(el("button", { className: "icon", id: "close", title: "Close", onclick: dismiss }, icon("x")), el("div", { className: "page" }, el("h1", {}, title), ...kids));
+  return f;
+};
+// ---- library ----
+const lib = { tab: "history", q: "", history: [], closed: [] };
+const loadLibrary = () => send("library", { q: lib.q });
+function library(d) { Object.assign(lib, d); if (view === "library") { const box = $("#lib"); if (box) box.replaceChildren(...libraryRows()); } }
+const when = (s) => new Date(s * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+function libraryRows() {
+  const row = (v, note, f) => el("button", { className: "row", style: "width:100%;text-align:left;border-radius:0", onclick: f }, favicon(v), el("div", { className: "grow", style: "white-space:nowrap" }, v.title || host(v.url)), el("small", {}, note));
+  const open = (url) => { leave(); send("open", { input: url, new: true }); };
+  const q = lib.q.toLowerCase(), marks = S.bookmarks.filter((b) => (b.title + b.url).toLowerCase().includes(q));
+  const list = { history: lib.history.map((v) => row(v, when(v.last), () => open(v.url))),
+    closed: lib.closed.map((t) => row(t, host(t.url), () => { leave(); send("reopen_closed", { id: t.id }); })),
+    bookmarks: marks.map((b) => row(b, host(b.url), () => open(b.url))) }[lib.tab];
+  return list.length ? list : [el("p", {}, "Nothing here yet.")];
+}
+function libraryPage() {
+  const seg = el("div", { className: "seg" }, ...[["history", "History"], ["downloads", "Downloads"], ["closed", "Closed tabs"], ["bookmarks", "Bookmarks"]].map(([k, t]) =>
+    el("button", { className: lib.tab === k ? "on" : "", onclick: () => { lib.tab = k; loadLibrary(); draw(); } }, t)));
+  if (lib.tab === "downloads") return page("Library", seg, ...downloads());
+  const q = el("input", { className: "field", style: "width:100%;margin-bottom:10px", placeholder: "Search", value: lib.q, oninput: () => { lib.q = q.value; loadLibrary(); } });
+  return page("Library", seg, q, el("div", { id: "lib" }, ...libraryRows()));
+}
+
+// ---- wallpaper ----
+// Drawn by the browser itself, so these need no picture in memory.
+const mesh = (base, ...spots) => [...spots.map(([x, y, c, r = 60]) => `radial-gradient(at ${x}% ${y}%, ${c}, transparent ${r}%)`), `linear-gradient(${base}, ${base})`].join(", ");
+const DESIGNS = {
+  dusk: ["Dusk", mesh("#3d2c5e", [12, 8, "#f6a56b"], [85, 0, "#e0607e"], [100, 90, "#5a4bb0"], [0, 100, "#241a45"])],
+  lagoon: ["Lagoon", mesh("#0f5c6e", [0, 0, "#8fe0cf"], [90, 10, "#2f9fc0"], [70, 100, "#0b3550", 70], [20, 90, "#1d7f86"])],
+  meadow: ["Meadow", mesh("#5f8a4c", [10, 0, "#f2e6a0"], [90, 5, "#a8cf86"], [90, 100, "#2c5b46", 70], [0, 90, "#6fa35a"])],
+  aurora: ["Aurora", mesh("#0c1430", [20, 0, "#2ee6a688", 50], [70, 5, "#7a5cffaa", 55], [100, 40, "#1fb5d688", 45], [50, 110, "#050816", 70])],
+  peach: ["Peach", mesh("#f7d9c4", [0, 0, "#ffb199"], [100, 0, "#ffe5b8"], [100, 100, "#f29cb7"], [10, 100, "#fbe9dc"])],
+  mist: ["Mist", mesh("#c9d3dc", [0, 10, "#eef2f5"], [100, 0, "#aebfcd"], [80, 100, "#8fa3b5"], [10, 100, "#dbe3e8"])],
+  paper: ["Paper", "repeating-linear-gradient(0deg, #9c8f7a22 0 1px, transparent 1px 28px), linear-gradient(160deg, #f3ecdd, #e3d8c2)"],
+  dunes: ["Dunes", "radial-gradient(120% 60% at 20% 110%, #8c4a2f 0 60%, transparent 60.3%), radial-gradient(130% 70% at 90% 115%, #b8683f 0 62%, transparent 62.3%), radial-gradient(140% 80% at 40% 125%, #d99a66 0 66%, transparent 66.3%), linear-gradient(#f3c99b, #f7e3c6)"],
+};
+const wallUrl = (name) => `url("${S.os === "windows" ? "http://drift.ui" : "drift://ui"}/wall/${name}") center / cover no-repeat`;
+const wallOf = (name) => (!name ? "none" : DESIGNS[name]?.[1] ?? (name.startsWith("own-") ? wallUrl(name) : "none"));
+let papered = null;
+function paper() {
+  const s = S.settings, b = document.body.classList, name = s.wallpaper, back = wallOf(name);
+  b.toggle("walled", back !== "none"); b.toggle("bare", !S.active || view === "palette");
+  root().style.setProperty("--veil", 1 - s.wallpaper_show / 100);
+  if (papered !== name) { papered = name; $("#wall i").style.background = back; }
+  // Under the address box the picture shows in full.
+  $("#stage").style.background = back !== "none" && b.contains("bare") && (!view || view === "palette") ? back : "";
+  // Measured from the window, so that it carries on from behind the sidebar.
+  $("#stage").style.backgroundAttachment = "fixed";
+  full();
+}
+// The window's own width, from when this view last filled it.
+function full() {
+  const wide = S && innerWidth > S.settings.sidebar_width + 1;
+  document.body.classList.toggle("wide", !!wide);
+  if (wide) root().style.setProperty("--full", innerWidth + "px");
+}
+addEventListener("resize", full);
+const wall = { q: "", page: 1, list: [], error: "", busy: "", looking: false };
+const repaint = () => { if (view === "wallpaper") { const at = $("#stage").scrollTop; $("#stage").replaceChildren(wallPage()); $("#stage").scrollTop = at; } };
+function wallDone(error) { wall.busy = ""; wall.error = error ?? ""; repaint(); }
+function pictures(r) {
+  if (r.q !== wall.q) return;
+  wall.looking = false; wall.error = r.error ?? "";
+  wall.last = r.list.length < 6; wall.list = wall.page > 1 ? [...wall.list, ...r.list] : r.list; wall.none = !r.error && !wall.list.length;
+  repaint();
+}
+function look(q, page = 1) {
+  if (!q.trim()) return;
+  Object.assign(wall, { q: q.trim(), page, looking: true, none: false, error: "" }); if (page === 1) wall.list = [];
+  send("wallpaper_find", { q: wall.q, page }); repaint();
+}
+const chooser = el("input", { type: "file", accept: "image/*" });
+const take = (file) => {
+  if (!file) return;
+  if (file.size > 60e6) return wallDone("That picture is too large.");
+  wall.busy = "file"; wall.error = ""; repaint();
+  const r = new FileReader();
+  r.onload = () => send("wallpaper_file", { data: r.result.slice(r.result.indexOf(",") + 1) });
+  r.onerror = () => wallDone("That file could not be read.");
+  r.readAsDataURL(file);
+};
+chooser.onchange = () => { take(chooser.files[0]); chooser.value = ""; };
+function wallPage() {
+  const s = S.settings, now = s.wallpaper, busy = !!wall.busy;
+  const tile = (name, title, back) => el("button", { className: now === name ? "on" : "", ariaPressed: now === name, onclick: () => send("wallpaper", { name }) }, el("i", { style: back ? `background:${back}` : "" }), el("small", {}, title));
+  const get = (v, key) => { wall.busy = key; wall.error = ""; repaint(); send("wallpaper_get", v); };
+  const link = el("input", { className: "field grow", placeholder: "Paste a link to a picture", ariaLabel: "Link to a picture" });
+  const useLink = () => { const url = link.value.trim(); if (url) { link.blur(); get({ url }, "link"); } };
+  link.onkeydown = (e) => { if (e.key === "Enter") useLink(); };
+  const show = el("input", { type: "range", min: 10, max: 70, value: s.wallpaper_show, ariaLabel: "How much shows behind tabs" });
+  show.oninput = () => root().style.setProperty("--veil", 1 - show.value / 100);
+  show.onchange = () => { show.blur(); send("wallpaper_show", { percent: +show.value }); };
+  const q = el("input", { className: "field grow", placeholder: "Search for mountains, city at night…", value: wall.q, ariaLabel: "Search for pictures" });
+  q.onkeydown = (e) => { if (e.key === "Enter") { q.blur(); look(q.value); } };
+  const own = now.startsWith("own-");
+  return page("Wallpaper",
+    el("p", {}, `Shows behind the tabs and on new tabs${S.profiles.length > 1 ? `, for ${S.profiles.find((p) => p.id === S.current).name} only` : ""}.`),
+    el("div", { className: "walls" }, tile("", "None"), own && el("button", { className: "on" }, el("i", { style: `background:${wallOf(now)}` }), el("small", { title: s.wallpaper_credit }, s.wallpaper_credit || "Your picture")),
+      ...Object.entries(DESIGNS).map(([k, [t, b]]) => tile(k, t, b))),
+    own && s.wallpaper_credit && el("p", {}, `Picture: ${s.wallpaper_credit}. `, s.wallpaper_source && el("button", { style: "text-decoration:underline", onclick: () => { leave(); send("open", { input: s.wallpaper_source, new: true }); } }, "See the original")),
+    now && el("div", { className: "row" }, el("div", { className: "grow" }, "How much shows behind tabs"), show),
+    wall.error && el("div", { className: "row" }, el("small", { className: "bad", role: "alert", style: "font-size:13px" }, wall.error)),
+    el("h2", {}, "Your own"),
+    el("div", { className: "row" }, el("div", { className: "grow" }, "A picture from this computer"), el("button", { className: "btn main", disabled: busy, onclick: () => chooser.click() }, wall.busy === "file" ? "Adding…" : "Choose picture")),
+    el("div", { className: "row" }, link, el("button", { className: "btn", disabled: busy, onclick: useLink }, wall.busy === "link" ? "Getting it…" : "Use link")),
+    el("h2", {}, "Find free pictures"), el("p", {}, "Searches Wikimedia, the picture library behind Wikipedia. Nothing is sent until you search."),
+    el("div", { className: "row", style: "border:0" }, q, el("button", { className: "btn main", disabled: wall.looking, onclick: () => look(q.value) }, wall.looking ? "Searching…" : "Search")),
+    !wall.list.length && !wall.looking && el("div", { className: "seg", style: "flex-wrap:wrap" }, ...["Mountains", "Ocean", "Forest", "Night sky", "City", "Desert", "Flowers"].map((w) => el("button", { className: "btn", onclick: () => look(w) }, w))),
+    wall.none && el("p", {}, `No pictures found for “${wall.q}”. Try another word.`),
+    el("div", { className: "walls" }, ...wall.list.map((v) => el("button", { title: v.credit, disabled: busy, onclick: () => get({ url: v.url, credit: v.credit, source: v.source }, v.url) },
+      el("img", { src: v.thumb, alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer", onerror: (e) => { e.target.closest("button").hidden = true; } }), el("small", {}, wall.busy === v.url ? "Getting it…" : v.credit)))),
+    wall.list.length > 0 && !wall.last && wall.page < 10 && el("button", { className: "btn", disabled: wall.looking, onclick: () => look(wall.q, wall.page + 1) }, wall.looking ? "Searching…" : "More pictures"));
+}
+
+// ---- extensions ----
+const ext = { busy: false, error: "", offer: null, had: null }; let asks = [];
+const extUrl = (name) => `${S.os === "windows" ? "http://drift.ui" : "drift://ui"}/ext/${S.current}/${name}`;
+const extIcon = (x, name = x.key) => { const i = el("img", { className: "ext", alt: "", src: `${extUrl(name)}?${encodeURIComponent(x.version)}` }); i.onerror = () => i.replaceWith(el("span", { className: "fav ext-letter" }, (x.name[0] || "?").toUpperCase())); return i; };
+const extDraw = () => { if (["offer", "extensions", "asks"].includes(view)) draw(); };
+const openTab = (input) => { leave(); send("open", { input, new: true }); };
+function extOffer(r) { if (view !== "offer") return send("ext_add", { yes: false }); Object.assign(ext, { busy: false, error: r.error ?? "", offer: r.offer ?? null, had: r.had ?? null }); extDraw(); }
+function extDone(error) { ext.error = error ?? ""; ext.offer = null; view = "extensions"; extDraw(); }
+function extAsk(a) { asks.push(a); view === "asks" ? extDraw() : show("asks"); }
+const extFile = el("input", { type: "file", accept: ".crx,.xpi,.zip" });
+extFile.onchange = () => {
+  const f = extFile.files[0], r = new FileReader(); extFile.value = ""; if (!f) return;
+  Object.assign(ext, { busy: true, error: "", offer: null }); show("offer");
+  if (f.size > 100e6) return extOffer({ error: "That extension is too large." });
+  r.onload = () => send("ext_file", { data: r.result.slice(r.result.indexOf(",") + 1) }); r.onerror = () => extOffer({ error: "That file could not be read." }); r.readAsDataURL(f);
+};
+function offerPage() {
+  const o = ext.offer, had = ext.had;
+  if (!o) return page("Add extension", ext.busy ? el("p", {}, "Getting it and reading what it asks for…") : el("p", { className: "bad", role: "alert" }, ext.error || "Nothing to add."));
+  const news = had ? o.can.filter((c) => !had.can.includes(c)) : o.can;
+  return page(!had ? `Add ${o.name}?` : had.version === o.version ? `${o.name} is up to date` : `Update ${o.name}?`,
+    el("div", { className: "row", style: "border:0" }, extIcon(o, "offer"), el("div", { className: "grow" }, o.name, el("small", {}, had && had.version !== o.version ? `Version ${had.version} to ${o.version}` : `Version ${o.version}`), el("small", {}, o.about))),
+    el("h2", {}, had ? "New things it can do" : "It can"), ...(news.length ? news : [had ? "Nothing new." : "Nothing on the sites you visit."]).map((c) => el("div", { className: "row" }, c)),
+    o.missing.length > 0 && el("p", {}, `It may not fully work in Drift, because it also wants: ${o.missing.join(", ")}.`),
+    !o.source && el("p", {}, "This file did not come from a store, so nobody has checked it. Only add it if you trust where you got it."),
+    S.profiles.length > 1 && el("p", {}, `This is for ${S.profiles.find((p) => p.id === S.current).name} only.`),
+    el("div", { className: "seg", style: "margin-top:18px" }, el("button", { className: "btn main", onclick: () => { ext.offer = null; ext.busy = true; send("ext_add", { yes: true }); } }, !had ? "Add extension" : had.version === o.version ? "Install again" : "Update"), el("button", { className: "btn", onclick: dismiss }, "Cancel")));
+}
+function asksPage() {
+  const a = asks[0]; if (!a) return page("Extensions");
+  const say = (yes) => { asks.shift(); send("ext_answer", { ticket: a.ticket, yes }); asks.length ? extDraw() : dismiss(); };
+  return page(`${a.name} wants more access`, el("p", {}, "It is asking to use:"), ...a.what.map((w) => el("div", { className: "row" }, w === "<all_urls>" || w === "*://*/*" ? "Every site you open" : w)),
+    el("div", { className: "seg", style: "margin-top:18px" }, el("button", { className: "btn", onclick: () => say(true) }, "Allow"), el("button", { className: "btn main", onclick: () => say(false) }, "Don't allow")));
+}
+function extPage() {
+  const row = (x) => {
+    const on = el("input", { type: "checkbox", checked: x.on, ariaLabel: `${x.name} on`, onchange: () => send("ext_switch", { key: x.key, on: on.checked }) });
+    let sure = false; const del = el("button", { className: "btn" }, "Remove");
+    del.onclick = () => { if (sure) return send("ext_remove", { key: x.key }); sure = true; del.textContent = "Remove with its data?"; };
+    return el("div", { className: "row" }, extIcon(x), el("div", { className: "grow" }, x.name, el("small", {}, `${x.version}  ${x.about}`), x.on && x.trouble && el("small", { className: "bad" }, `Not running: ${x.trouble}`)),
+      x.on && x.options && el("button", { className: "btn", onclick: () => { if (S.os === "windows") leave(); send("ext_options", { key: x.key }); } }, "Options"),
+      x.source && el("button", { className: "btn", onclick: () => { Object.assign(ext, { busy: true, error: "", offer: null }); show("offer"); send("ext_update", { key: x.key }); } }, "Update"), del, on);
+  };
+  return page("Extensions", el("p", {}, `Open an extension in either store and press Add next to its address${S.profiles.length > 1 ? `. These are for ${S.profiles.find((p) => p.id === S.current).name} only` : ""}. Each one uses some memory while it is on.`),
+    ext.error && el("p", { className: "bad", role: "alert" }, ext.error),
+    el("div", { className: "seg" }, el("button", { className: "btn", onclick: () => openTab("https://chromewebstore.google.com/category/extensions") }, "Chrome Web Store"), el("button", { className: "btn", onclick: () => openTab("https://addons.mozilla.org/firefox/extensions/") }, "Firefox Add-ons"), el("button", { className: "btn", onclick: () => extFile.click() }, "From a file")),
+    ...S.extensions.map(row), !S.extensions.length && el("p", {}, "None added yet. uBlock Origin is built in; its switch is in Settings, under Ads and trackers."),
+    S.extensions.length > 0 && el("p", {}, "Reload open pages after adding or changing one."));
+}
+
+// ---- mods ----
+// What mods.rs knows: every mod, which are on here, and what they saved.
+const M = { list: [], on: [], trusted: [], saved: {}, examples: [], guide: "", trouble: null };
+const PART = [["Drift's look", "css", "Change Drift's colors and parts. You see it as you type.", ":root {\n  --bg: #0d1022;\n  --ink: #e6e9ff;\n}"],
+  ["Drift's features", "js", "Add buttons, commands and pages to Drift.", "drift.button({\n  title: \"Say hello\",\n  text: \"Hi\",\n  onClick() { drift.toast(\"Hello!\"); },\n});"],
+  ["Look of sites", "css", "Change how websites look. Pick the sites above.", "h1 { color: tomato; }"],
+  ["Features on sites", "js", "Runs on those sites after a page loads. Reload a page to see a change.", "document.title = \"★ \" + document.title;"]];
+const modsOn = () => M.on.map((k) => M.list.find((m) => m.key === k)).filter(Boolean);
+const withFeatures = () => modsOn().filter((m) => m.parts[1].trim());
+const signed = () => JSON.stringify(withFeatures().map((m) => [m.key, m.parts[1]]));
+const modFaults = new Map(), modHooks = { tab: [], loaded: [], change: [] }, modCommands = [], modTabMenu = [], modKeys = new Map(), modAsks = new Map();
+let ran = null, modEdit = null, modSure = null, modOwn = null, modTicket = 0, before = {}, looks = "";
+
+function mods(m) {
+  const first = ran === null && !S;
+  Object.assign(M, m); modLooks();
+  // Features cannot be taken back one by one, so the interface starts afresh.
+  if (ran !== null && signed() !== ran && !modEdit?.dirty) return modRestart();
+  if (first && location.hash) {
+    const [what, key, part] = location.hash.slice(1).split("=").map(decodeURIComponent);
+    history.replaceState(null, "", location.pathname);
+    if (what === "mods") { view = "mods"; if (key) modOpen(M.list.find((x) => x.key === key), +part); } else send("overlay", { on: false });
+  }
+  if (S && view === "mods") draw();
+}
+function modRestart() { location.hash = view === "mods" ? ["mods", modEdit?.it.key ?? "", modEdit?.part ?? 0].map(encodeURIComponent).join("=") : "again"; location.reload(); }
+// `draft` is the mod being edited, shown before it is saved.
+function modLooks(draft) {
+  const list = modsOn().map((m) => (draft?.key && draft.key === m.key ? draft : m));
+  if (draft && !list.includes(draft)) list.push(draft);
+  const now = JSON.stringify(list.map((m) => [m.key, m.parts[0]]));
+  if (now === looks) return;
+  looks = now;
+  document.querySelectorAll("style[data-mod]").forEach((s) => s.remove());
+  for (const m of list) if (m.parts[0].trim())
+    document.head.append(el("style", { "data-mod": m.key }, m.parts[0].replace(/url\(\s*(["']?)\.\//g, `url($1mod/${encodeURIComponent(m.key)}/`)));
+  if (S) { tinted = ""; tint(); }
+}
+function modFault(key, e) {
+  const line = e?.lineno ? ` (line ${e.lineno})` : "";
+  modFaults.set(key, `${e?.message ?? e}${line}`); console.error(`Mod ${key}:`, e);
+  if (view === "mods") draw();
+}
+const guarded = (key, f) => (...a) => {
+  try { const r = f(...a); r?.catch?.((e) => modFault(key, e)); return r; } catch (e) { modFault(key, e); }
+};
+function chord(text) {
+  const all = text.toLowerCase().split("+").map((k) => ({ cmd: "mod", ctrl: "mod", command: "mod", control: "mod", option: "alt" })[k.trim()] ?? k.trim());
+  return [...["mod", "shift", "alt"].filter((k) => all.includes(k)), all.at(-1)].join("+");
+}
+function modKey(k) { modKeys.get(k)?.(); }
+function modAnswer(ticket, value, error) { const a = modAsks.get(ticket); modAsks.delete(ticket); error ? a?.[1](new Error(error)) : a?.[0](value); }
+function modToast(text) {
+  const b = $("#modsay"); b.textContent = text; b.hidden = false;
+  if (collapsed()) reveal(true);
+  clearTimeout(modToast.t); modToast.t = setTimeout(() => { b.hidden = true; if (!$("#side").matches(":hover")) reveal(false); }, 4500);
+}
+const asTab = (t) => t && { id: t.id, title: t.title, url: t.url, active: t.id === S.active, pinned: t.pinned, awake: t.awake, loading: t.loading };
+const openTabNow = () => asTab(S.tabs.find((t) => t.id === S.active)) ?? null;
+// What a mod gets as `drift`. MODS.md describes it; keep the two the same.
+function modApi(key) {
+  const mine = (f) => guarded(key, f), kept = M.saved[key] ?? {};
+  return Object.freeze({
+    get tabs() { return S.tabs.map(asTab); }, get tab() { return openTabNow(); },
+    get profile() { const p = S.profiles.find((x) => x.id === S.current); return { id: p.id, name: p.name, color: p.color }; },
+    open: (url, o = {}) => { leave(); send("open", { input: String(url), new: !o.here || !S.active }); },
+    activate: (id) => { leave(); send("activate", { id }); }, close: (id) => send("close", { id }), run: (name) => send("command", { name }),
+    inPage: (f, ...args) => new Promise((yes, no) => { modAsks.set(++modTicket, [yes, no]); send("mod_page", { ticket: modTicket, js: `(${f})(...${JSON.stringify(args)})` }); }),
+    button({ title = "", icon: d, text = "", where = "bottom", onClick } = {}) {
+      const b = el("button", { className: "icon mod", title, ariaLabel: title || text });
+      if (d) { const s = icon("x"); s.firstChild.setAttribute("d", Object.hasOwn(PATHS, d) ? PATHS[d] : d); b.append(s); }
+      if (text) b.append(text);
+      if (onClick) b.onclick = mine(onClick);
+      where === "address" ? $("#star").before(b) : $("#modbar").append(b);
+      return b;
+    },
+    command: (title, f) => { modCommands.push([String(title), mine(f)]); }, tabMenu: (title, f) => { modTabMenu.push([String(title), mine(f)]); },
+    key: (keys, f) => { modKeys.set(chord(keys), mine(f)); send("mod_keys", { keys: [...modKeys.keys()] }); },
+    page: (title, f) => () => { modOwn = { title, node: mine(f)() ?? "" }; show("mod"); },
+    menu: (e, items) => menu(e, items.map((i) => (Array.isArray(i) ? [i[0], mine(i[1])] : i))), toast: (text) => modToast(String(text)),
+    on(what, f) { if (!Object.hasOwn(modHooks, what)) throw new Error(`There is no "${what}" to listen for`); modHooks[what].push(mine(f)); },
+    save: (name, value) => { kept[name] = value; send("mod_keep", { key, values: kept }); }, load: (name, other = null) => (Object.hasOwn(kept, name) ? structuredClone(kept[name]) : other),
+    el,
+  });
+}
+// Runs as a script of its own, so a slip in one mod is reported with its line
+// and does not stop the others.
+function modRun(m) {
+  const hear = (e) => { e.preventDefault(); modFault(m.key, e); };
+  window.__mod = (f) => { const drift = modApi(m.key); guarded(m.key, () => f(drift))(); };
+  addEventListener("error", hear);
+  const s = el("script"); s.textContent = `__mod(async (drift) => {${m.parts[1]}\n});`;
+  document.body.append(s); s.remove();
+  removeEventListener("error", hear); delete window.__mod;
+}
+function modsTurn() {
+  if (S.picking) return;
+  if (ran === null) {
+    ran = signed(); before = { tab: `${S.active} ${S.url}`, busy: openTabNow()?.loading };
+    const all = withFeatures(); all.forEach(modRun);
+    if (all.length) setTimeout(() => send("mods_fine"), 1000);
+    return;
+  }
+  if (!M.on.length) return;
+  const now = { tab: `${S.active} ${S.url}`, busy: openTabNow()?.loading }, was = before; before = now;
+  if (now.tab !== was.tab) modHooks.tab.forEach((f) => f(openTabNow()));
+  if (was.busy && !now.busy) modHooks.loaded.forEach((f) => f(openTabNow()));
+  modHooks.change.forEach((f) => f());
+}
+
+const modSites = (m) => (m.sites.includes("*") ? "every site" : m.sites.join(", ") || "no site yet");
+function modDoes(m) {
+  const p = m.parts.map((x) => !!x.trim());
+  return [p[0] && "Changes how Drift looks", p[1] && "Does anything you can do in Drift, and reads the pages you open",
+    p[2] && `Changes how ${modSites(m)} looks`, p[3] && `Reads and changes everything on ${modSites(m)}, also what you type there`].filter(Boolean);
+}
+const modKind = (m) => { const p = m.parts.map((x) => !!x.trim()); return [p[0] && "look", p[1] && "features", (p[2] || p[3]) && modSites(m)].filter(Boolean).join(", ") || "empty"; };
+function modOpen(m, part) {
+  const it = m ? structuredClone(m) : { key: "", name: "", about: "", author: "", version: "1.0", sites: [], parts: ["", "", "", ""] };
+  modEdit = { it, part: part ?? Math.max(0, it.parts.findIndex((x) => x.trim())), dirty: false, error: "", node: null };
+}
+function modLeave() {
+  if (!modEdit && !modSure) return;
+  modEdit = modSure = null; modLooks();
+  if (ran !== null && signed() !== ran) modRestart();
+}
+function modSaved(key, error) {
+  if (!modEdit) return;
+  modEdit.error = error ?? ""; modEdit.node = null;
+  if (!error) { modEdit.it.key = key; modEdit.dirty = false; modFaults.delete(key); }
+  draw();
+}
+const modFile = el("input", { type: "file", accept: ".zip" });
+modFile.onchange = () => {
+  const f = modFile.files[0], r = new FileReader(); modFile.value = ""; if (!f) return;
+  if (f.size > 50e6) { M.trouble = "That mod is too large."; return draw(); }
+  r.onload = () => send("mod_file", { data: r.result.slice(r.result.indexOf(",") + 1) }); r.readAsDataURL(f);
+};
+function modsPage() {
+  if (modEdit) return page(modEdit.it.key ? modEdit.it.name || "Mod" : "Make a mod", modEdit.node ??= modEditor());
+  if (modSure === "guide") return page("How mods work", el("div", { className: "guide" }, ...guide(M.guide)), el("button", { className: "btn", onclick: () => { modSure = null; draw(); } }, "Back"));
+  const sure = modSure && M.list.find((m) => m.key === modSure);
+  if (sure) return page(`Turn on ${sure.name}?`, el("p", {}, "You did not make this one here. This is what it can do:"), ...modDoes(sure).map((t) => el("div", { className: "row" }, t)),
+    el("p", { style: "margin-top:12px" }, "Only turn it on if you trust who made it."),
+    el("div", { className: "seg" }, el("button", { className: "btn", onclick: () => { modSure = null; send("mod_switch", { key: sure.key, on: true }); } }, "Turn on"),
+      el("button", { className: "btn", onclick: () => { modSure = null; modOpen(sure); draw(); } }, "Look at its code"), el("button", { className: "btn main", onclick: () => { modSure = null; draw(); } }, "Cancel")));
+  const row = (m) => {
+    const on = el("input", { type: "checkbox", checked: M.on.includes(m.key), ariaLabel: `${m.name} on` });
+    on.onchange = () => { on.blur(); if (on.checked && !M.trusted.includes(m.key)) { modSure = m.key; return draw(); } send("mod_switch", { key: m.key, on: on.checked }); };
+    let asked = false; const del = el("button", { className: "btn" }, "Delete");
+    del.onclick = () => { if (asked) return send("mod_remove", { key: m.key }); asked = true; del.textContent = "Delete its files?"; };
+    return el("div", { className: "row" }, el("div", { className: "grow" }, m.name, el("small", {}, m.about || "No description"), el("small", {}, `Changes: ${modKind(m)}${m.author ? `. By ${m.author}` : ""}`),
+      modFaults.has(m.key) && el("small", { className: "bad" }, modFaults.get(m.key))),
+      el("button", { className: "btn", onclick: () => { modOpen(m); draw(); } }, "Edit"), el("button", { className: "btn", onclick: () => send("mod_share", { key: m.key }) }, "Share"), del, on);
+  };
+  const more = M.examples.filter((e) => !M.list.some((m) => m.name === e.name));
+  return page("Mods", el("p", {}, `Change how Drift looks, or add something new to it. ${S.profiles.length > 1 ? `What you turn on here is for ${S.profiles.find((p) => p.id === S.current).name} only.` : ""}`),
+    M.trouble && el("p", { className: "bad", role: "alert" }, M.trouble),
+    el("div", { className: "seg" }, el("button", { className: "btn main", onclick: () => { modOpen(); draw(); } }, "Make a mod"), el("button", { className: "btn", onclick: () => modFile.click() }, "From a file"),
+      el("button", { className: "btn", onclick: () => send("mod_folder") }, "Open mods folder"), el("button", { className: "btn", onclick: () => { modSure = "guide"; draw(); } }, "How mods work")),
+    ...M.list.map(row), more.length > 0 && el("h2", {}, "Ready to add"), more.length > 0 && el("p", {}, "Add one as it is, or as a start for your own."),
+    ...more.map((e) => el("div", { className: "row" }, el("div", { className: "grow" }, e.name, el("small", {}, e.about)), el("button", { className: "btn", onclick: () => send("mod_save", { it: { ...e, key: "" }, on: true }) }, "Add"))));
+}
+function modEditor() {
+  const E = modEdit, it = E.it, on = M.on.includes(it.key), [, , hint, sample] = PART[E.part];
+  const again = () => { E.node = null; draw(); }, touch = () => { E.dirty = true; };
+  const field = (label, value, set) => el("input", { className: "field grow", value, placeholder: label, ariaLabel: label, maxLength: 300, oninput: (e) => { set(e.target.value); touch(); } });
+  const code = el("textarea", { className: "field code", value: it.parts[E.part], placeholder: sample, ariaLabel: PART[E.part][0], spellcheck: false });
+  code.oninput = () => { it.parts[E.part] = code.value; touch(); if (E.part === 0) { clearTimeout(E.t); E.t = setTimeout(() => modEdit === E && modLooks(it), 250); } };
+  code.onkeydown = (e) => { if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); document.execCommand("insertText", false, "  "); } };
+  const store = (turnOn) => {
+    if (!it.name.trim()) { E.error = "Give your mod a name first."; return again(); }
+    if ((it.parts[2] + it.parts[3]).trim() && !it.sites.length) { E.error = "Say which sites it works on, or * for all."; return again(); }
+    send("mod_save", { it, on: turnOn });
+  };
+  return el("div", {}, el("div", { className: "row", style: "border:0" }, field("Name", it.name, (v) => (it.name = v)), field("What it does", it.about, (v) => (it.about = v))),
+    E.part > 1 && el("div", { className: "row", style: "border:0" }, field("Sites, like youtube.com, or * for all", it.sites.join(", "), (v) => (it.sites = v.split(/[\s,]+/).filter(Boolean)))),
+    el("div", { className: "seg", style: "margin:10px 0 8px" }, ...PART.map(([t], i) => el("button", { className: i === E.part ? "on" : "", onclick: () => { E.part = i; again(); } }, t + (it.parts[i].trim() ? " •" : "")))),
+    el("p", {}, hint), !it.parts[E.part].trim() && el("button", { className: "btn", onclick: () => { it.parts[E.part] = sample; touch(); if (E.part === 0) modLooks(it); again(); } }, "Start with an example"), code,
+    (E.error || modFaults.has(it.key)) && el("p", { className: "bad", role: "alert" }, E.error || modFaults.get(it.key)),
+    el("div", { className: "seg", style: "margin-top:12px" }, el("button", { className: "btn main", onclick: () => store(on || !it.key || M.trusted.includes(it.key)) }, on ? "Save" : !it.key || M.trusted.includes(it.key) ? "Save and turn on" : "Save"),
+      el("button", { className: "btn", onclick: () => { modLeave(); draw(); } }, "Back"), el("button", { className: "btn", onclick: () => { modLeave(); modSure = "guide"; draw(); } }, "How mods work")));
+}
+// The few marks MODS.md uses.
+function guide(text) {
+  const out = [], words = (t) => t.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((w) => (w[0] === "`" ? el("kbd", {}, w.slice(1, -1)) : w.startsWith("**") ? el("b", {}, w.slice(2, -2)) : w));
+  for (const [i, part] of text.split(/^```\n?/m).entries()) {
+    if (i % 2) { out.push(el("code", {}, el("pre", {}, part.trimEnd()))); continue; }
+    for (const block of part.trim().split(/\n\n+/)) {
+      if (!block || /^# /.test(block)) continue;
+      if (block.startsWith("## ")) out.push(el("h2", {}, block.slice(3)));
+      else if (block.startsWith("- ")) out.push(el("ul", {}, ...block.split("\n").map((l) => el("li", {}, ...words(l.slice(2))))));
+      else out.push(el("p", {}, ...words(block)));
+    }
+  }
+  return out;
+}
+
+// ---- boosts ----
+function boostPage() {
+  const h = host(S.url), b = { host: h, dark: false, font: "", css: "", js: "", hide: [], ...S.boost };
+  const save = (o) => { Object.assign(b, o); send("boost", { boost: b }); };
+  const check = el("input", { type: "checkbox", checked: b.dark, onchange: () => save({ dark: check.checked }) });
+  const font = el("select", { className: "field", ariaLabel: "Font" }, ...["", "system-ui", "Georgia", "Verdana", "Helvetica", "Courier New", "Comic Sans MS"].map((f) => el("option", { value: f }, f || "Site default")));
+  font.value = b.font; font.onchange = () => { font.blur(); save({ font: font.value }); };
+  const area = (k, label) => el("textarea", { className: "field", value: b[k], placeholder: label, ariaLabel: label, spellcheck: false, onchange: (e) => save({ [k]: e.target.value }) });
+  return page(`Boost ${h}`, el("p", {}, "Change how this site looks and works, just for you."),
+    el("div", { className: "row" }, el("div", { className: "grow" }, "Force dark mode"), check),
+    el("div", { className: "row" }, el("div", { className: "grow" }, "Font"), font),
+    el("div", { className: "row" }, el("div", { className: "grow" }, "Hidden elements", el("small", {}, `${b.hide.length} hidden. Click things on the page to hide them. Press Escape or ${S.os === "macos" ? "⌘⇧H" : "Ctrl+Shift+H"} to stop.`)),
+      b.hide.length > 0 && el("button", { className: "btn", onclick: () => save({ hide: b.hide.slice(0, -1) }) }, "Undo last"),
+      el("button", { className: "btn main", onclick: () => { dismiss(); send("command", { name: "zap" }); } }, "Pick elements")),
+    el("h2", {}, "CSS"), area("css", "h1 { color: tomato; }"),
+    el("h2", {}, "JavaScript"), el("p", {}, "Runs after the page loads. Only paste code you trust: it can read everything on this site."), area("js", "console.log('hello')"),
+    S.boost && el("button", { className: "btn", style: "margin-top:16px", onclick: () => send("boost_delete", { host: h }) }, "Remove this boost"));
+}
+function downloads() {
+  const url = el("input", { className: "field grow", placeholder: "Paste a YouTube, Reel or TikTok link" });
+  const pick = el("select", { className: "field", ariaLabel: "Quality" }, ...qualities(() => {}).map(([t], i) => el("option", { value: ["best", "p1080", "p720", "audio"][i] }, t)));
+  pick.value = "p1080";
+  const start = () => { if (url.value.trim()) { send("download", { url: url.value.trim(), quality: pick.value, signed_in: false }); url.value = ""; url.blur(); } };
+  url.onkeydown = (e) => { if (e.key === "Enter") start(); };
+  const T = S.tools;
+  const setup = el("div", { className: "setup" }, el("p", {}, "Video downloads need a one-time setup. Drift will fetch yt-dlp and its helpers from their official GitHub releases and check each file against its published checksum."),
+    T.error && el("p", {}, T.error), el("button", { className: "btn main", disabled: !!T.busy, onclick: () => send("tools_install") }, T.busy ? `${T.busy}…` : "Set up video downloads"));
+  const text = { starting: "Starting", downloading: "Downloading", finishing: "Joining picture and sound", done: "Finished", failed: "Failed", cancelled: "Cancelled" };
+  const rows = S.downloads.map((d) => {
+    const going = ["starting", "downloading", "finishing"].includes(d.status);
+    let info = text[d.status];
+    if (d.status === "downloading" && d.percent != null) info += ` ${Math.round(d.percent)}%`;
+    if (d.status === "downloading" && d.speed) info += `, ${(d.speed / 1e6).toFixed(1)} MB/s`;
+    return el("div", { className: "row" }, el("div", { className: "grow" }, d.title, el("small", { className: d.status === "failed" ? "bad" : "" }, d.error || info)),
+      going && d.quality && el("button", { className: "btn", onclick: () => send("download_cancel", { id: d.id }) }, "Cancel"),
+      d.needs_login && el("button", { className: "btn", title: "Uses this profile's sign-in for this site only", onclick: () => send("download", { url: d.url, quality: d.quality, signed_in: true }) }, "Retry signed in"),
+      d.status === "done" && d.path && el("button", { className: "btn", onclick: () => send("download_show", { id: d.id }) }, "Show file"));
+  });
+  return [T.ready ? el("div", { className: "row", style: "border:0" }, url, pick, el("button", { className: "btn main", onclick: start }, "Download")) : setup,
+    T.ready && !T.ffmpeg && el("p", {}, "ffmpeg is not installed, so quality is limited. Install it with: brew install ffmpeg"),
+    ...rows, rows.length ? el("button", { className: "btn", onclick: () => send("download_clear") }, "Clear finished") : el("p", {}, "Nothing downloaded yet."),
+    el("p", { style: "margin-top:16px" }, `Files are saved to ${S.downloadDir}`)].filter(Boolean);
+}
+function settings() {
+  const s = S.settings;
+  const choose = (label, key, opts, note) => {
+    const sl = el("select", { className: "field", ariaLabel: label }, ...opts.map(([v, t]) => el("option", { value: v }, t)));
+    sl.value = String(s[key]);
+    sl.onchange = () => { s[key] = key === "search" ? sl.value : typeof s[key] === "boolean" ? sl.value === "true" : Number(sl.value); sl.blur(); send("settings", { sleep_after_secs: s.sleep_after_secs, search: s.search, block_ads: s.block_ads, split_rows: s.split_rows, top_tabs: s.top_tabs, servo: s.servo }); };
+    return el("div", { className: "row" }, el("div", { className: "grow" }, label, note && el("small", {}, note)), sl);
+  };
+  const toggleRow = (label, key, note) => el("label", { className: "row" }, el("div", { className: "grow" }, label, el("small", {}, note)), el("input", { type: "checkbox", checked: S.app[key], onchange: (e) => app(key, e.target.checked) }));
+  const profile = (p) => {
+    const name = el("input", { className: "field", value: p.name, maxLength: 40, ariaLabel: "Profile name" }), color = el("input", { type: "color", className: "color", value: p.color, ariaLabel: "Profile color" });
+    const save = () => send("profile_edit", { id: p.id, name: name.value.trim() || p.name, color: color.value });
+    name.onchange = save; color.onchange = () => { color.blur(); save(); };
+    let sure = false;
+    const del = el("button", { className: "btn" }, "Delete");
+    del.onclick = () => { if (sure) return send("profile_delete", { id: p.id }); sure = true; del.textContent = `Erase ${p.tabs} tabs and all logins?`; };
+    const ctl = el("input", { type: "checkbox", checked: p.control, onchange: (e) => send("profile_control", { id: p.id, on: e.target.checked }) });
+    return el("div", { className: "row" }, color, name, el("label", { className: "grow", style: "display:flex;gap:7px;align-items:center" }, ctl, "Claude can control"),
+      p.id !== S.current && el("button", { className: "btn", onclick: () => send("profile_switch", { id: p.id }) }, "Open"), S.profiles.length > 1 && del);
+  };
+  const cmd = `claude mcp add drift -- "${S.exe}" --mcp`;
+  return page("Settings",
+    S.profiles.length > 1 && el("p", {}, `These are for ${S.profiles.find((p) => p.id === S.current).name}. Every profile has its own.`),
+    el("h2", {}, "Look"), choose("Tabs", "top_tabs", [["false", "In a sidebar"], ["true", "Along the top"]], "A sidebar like Zen, or a row of tabs like Chrome."),
+    el("div", { className: "row" }, el("div", { className: "grow" }, "Wallpaper", el("small", {}, !s.wallpaper ? "None" : DESIGNS[s.wallpaper]?.[0] ?? (s.wallpaper_credit || "Your picture"))), el("button", { className: "btn", onclick: () => show("wallpaper") }, "Change")),
+    el("h2", {}, "Memory"), el("p", {}, `${mem ? `Using ${size(mem.total)} in all, with` : "Now"} ${S.awake} of ${S.tabs.length} tabs awake. Sleeping tabs cost almost nothing and reload when you open them. Tabs playing sound or holding typed text stay awake.`),
+    choose("Put hidden tabs to sleep", "sleep_after_secs", [[0, "Right away"], [60, "After 1 minute"], [300, "After 5 minutes"], [1800, "After 30 minutes"]], "Right away uses the least memory. After 1 minute makes going back instant, for the last 4 tabs you left."),
+    S.os === "macos" && toggleRow("Lighter pages", "light", "Saves some memory on heavy sites without slowing down scrolling. Turn it off for games. Changes apply the next time Drift starts."),
+    toggleRow("Show memory in the window", "show_memory", "One total for all of Drift. Click it to see what is using it."),
+    choose("Ads and trackers", "block_ads", [["true", "Block"], ["false", "Allow"]], S.os === "windows" ? "Uses uBlock Origin. Shared by all profiles. Changes apply the next time Drift starts." : "Uses uBlock Origin Lite. The shield next to the address changes it for one site. Changes apply when a page reloads."),
+    el("h2", {}, "Extensions"), el("div", { className: "row" }, el("div", { className: "grow" }, "Extensions", el("small", {}, S.extensions.length ? S.extensions.map((x) => x.name).join(", ") : "Add them from the Chrome Web Store or Firefox Add-ons.")), el("button", { className: "btn", onclick: () => show("extensions") }, "Manage")),
+    el("h2", {}, "Mods"), el("div", { className: "row" }, el("div", { className: "grow" }, "Mods", el("small", {}, modsOn().map((m) => m.name).join(", ") || "Change how Drift looks, or add your own features.")), el("button", { className: "btn", onclick: () => show("mods") }, "Manage")),
+    S.os === "macos" && el("h2", {}, "Engine"), S.os === "macos" && choose("Try Servo first", "servo", [["false", "Off"], ["true", "On"]], `Servo ${S.servo} is an experimental engine written in Rust. Sites it cannot show switch to the Mac's own engine. It uses more memory, and some sites may break.`),
+    el("h2", {}, "Search"), choose("Search engine", "search", [["duckduckgo", "DuckDuckGo"], ["google", "Google"], ["bing", "Bing"]]),
+    el("h2", {}, "Profiles"), el("p", {}, "Each profile opens in its own window, with its own logins, tabs, history, bookmarks and settings."),
+    ...S.profiles.map(profile),
+    S.profiles.length > 1 && toggleRow("Ask who is browsing when Drift opens", "ask_profile", "Otherwise the windows you had open come back."),
+    el("div", { className: "row" }, el("button", { className: "btn", onclick: addProfile }, "Add profile")),
+    S.routes.length > 0 && el("h2", {}, "Site routing"),
+    ...S.routes.map((x) => el("div", { className: "row" }, el("div", { className: "grow" }, `${x.host} always opens in ${S.profiles.find((p) => p.id === x.profile)?.name}`), el("button", { className: "btn", onclick: () => send("route", { host: x.host, profile: null }) }, "Remove"))),
+    el("h2", {}, "Claude"), el("p", {}, "Turn on control for a profile above, then run this once in a terminal. Claude can see and act on pages in that profile, including sites you are signed in to. It cannot fill in password or card fields."), el("code", {}, cmd),
+    el("h2", {}, "Privacy"), el("div", { className: "row" }, el("div", { className: "grow" }, "Browsing history in this profile"), el("button", { className: "btn", onclick: (e) => { send("clear_history"); e.target.textContent = "Cleared"; } }, "Clear")));
+}
+
+// ---- window edges and shortcuts ----
+const edgeAt = (e) => {
+  if (S?.os !== "windows") return "";
+  const m = 5;
+  return (e.clientY < m ? "n" : e.clientY > innerHeight - m ? "s" : "") + (e.clientX < m ? "w" : e.clientX > innerWidth - m ? "e" : "");
+};
+addEventListener("mousemove", (e) => { const d = edgeAt(e); document.body.style.cursor = d ? `${d}-resize` : ""; });
+addEventListener("mousedown", (e) => { const d = edgeAt(e); if (d) { e.stopImmediatePropagation(); e.preventDefault(); send("resize", { dir: d }); } }, true);
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { if ($(".menu")) closeMenu(); else if (view) dismiss(); }
+  // Shortcuts of mods. Also in page.js.
+  if ((e.metaKey || e.ctrlKey || e.altKey) && !e.repeat) {
+    const k = [(e.metaKey || e.ctrlKey) && "mod", e.shiftKey && "shift", e.altKey && "alt", (/^(Key|Digit)/.test(e.code) ? e.code.slice(-1) : e.key).toLowerCase()].filter(Boolean).join("+");
+    if (modKeys.has(k)) { e.preventDefault(); return modKey(k); }
+  }
+  if (S?.os !== "windows" || !e.ctrlKey) return;
+  if (e.altKey && e.shiftKey && e.code === "KeyM") return send("mods_off");
+  const name = { t: "new-tab", l: "focus-url", w: "close-tab", f: "find", s: "compact", j: "downloads", y: "library", b: "boost", ",": "settings", r: "reload", Tab: e.shiftKey ? "prev-tab" : "next-tab", T: "reopen", M: "mods" }[e.key];
+  if (name) { e.preventDefault(); send("command", { name }); }
+});
+addEventListener("contextmenu", (e) => { if (!e.target.closest("input")) e.preventDefault(); });
+send("ready");
+</script>
+</html>

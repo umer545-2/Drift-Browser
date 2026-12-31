@@ -1,0 +1,11 @@
+/* Shorts */
+ytd-rich-shelf-renderer[is-shorts],
+ytd-reel-shelf-renderer,
+grid-shelf-view-model:has(a[href^="/shorts/"]),
+ytd-guide-entry-renderer:has(a[title="Shorts"]),
+ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+
+/* Suggested videos beside and at the end of a video */
+#related,
+.ytp-ce-element,
+.ytp-endscreen-content { display: none !important; }

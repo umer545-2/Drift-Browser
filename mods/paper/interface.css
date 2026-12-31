@@ -1,0 +1,16 @@
+:root {
+  color-scheme: light;
+  --accent: #8a4b2a !important;
+  --bg: #ece3d0;
+  --stage: #f7f1e3;
+  --bar: #f3ebd9;
+  --ink: #3a2d20;
+  --soft: #3a2d20b8;
+  --faint: #3a2d2080;
+  --hover: #3a2d2012;
+  --raised: #fbf6ea;
+  --line: #3a2d2026;
+  --lift: 0 0 0 1px #3a2d2026;
+}
+body { font-family: "Iowan Old Style", Georgia, serif; font-size: 14px; }
+.tab, .icon, .btn, .card, .menu, .menu button, .field, #url, #save, #palette, #stage { border-radius: 3px !important; }
